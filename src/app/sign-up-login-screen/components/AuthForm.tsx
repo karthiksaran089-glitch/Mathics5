@@ -4,7 +4,8 @@ import { useForm } from 'react-hook-form';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import AppLogo from '@/components/ui/AppLogo';
-import { Mail, Loader2, Copy, Check, ChevronDown, ChevronUp } from 'lucide-react';
+import { Mail, Loader2 } from 'lucide-react';
+import { useAuth } from '@/contexts/AuthContext';
 
 type AuthMode = 'choose' | 'email-otp' | 'otp-verify';
 
@@ -16,82 +17,55 @@ interface OTPForm {
   otp: string;
 }
 
-const DEMO_EMAIL = 'arjun.mehta@gatemathics.app';
-const DEMO_PASSWORD = 'GateCS@2025';
-
-interface CopyFieldProps {
-  value: string;
-  label: string;
-}
-
-function CopyField({ value, label }: CopyFieldProps) {
-  const [copied, setCopied] = useState(false);
-
-  const handleCopy = async () => {
-    await navigator.clipboard.writeText(value);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
-  };
-
-  return (
-    <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-muted border border-border">
-      <div className="flex-1 min-w-0">
-        <p className="text-[10px] text-muted-foreground">{label}</p>
-        <p className="text-xs font-mono-data text-foreground truncate">{value}</p>
-      </div>
-      <button
-        onClick={handleCopy}
-        className="text-muted-foreground hover:text-foreground transition-colors flex-shrink-0"
-        aria-label={`Copy ${label}`}
-      >
-        {copied ? <Check size={13} className="text-success" /> : <Copy size={13} />}
-      </button>
-    </div>
-  );
-}
-
 interface AuthFormProps {
   onGuestClick: () => void;
 }
 
 export default function AuthForm({ onGuestClick }: AuthFormProps) {
   const router = useRouter();
+  const { signInWithGoogle, sendEmailOTP, verifyEmailOTP } = useAuth();
   const [mode, setMode] = useState<AuthMode>('choose');
   const [isLoading, setIsLoading] = useState(false);
-  const [showDemo, setShowDemo] = useState(false);
 
   const emailForm = useForm<EmailForm>();
   const otpForm = useForm<OTPForm>();
 
   const handleGoogleAuth = async () => {
     setIsLoading(true);
-    // TODO: Connect Supabase Google OAuth — supabase.auth.signInWithOAuth({ provider: 'google' })
-    await new Promise((r) => setTimeout(r, 1200));
-    setIsLoading(false);
-    toast.success('Signed in with Google!');
-    router.push('/');
+    try {
+      await signInWithGoogle();
+      // Redirect handled by OAuth callback
+    } catch (err: any) {
+      toast.error(err?.message || 'Google sign-in failed. Please try again.');
+      setIsLoading(false);
+    }
   };
 
   const handleEmailSubmit = async (data: EmailForm) => {
     setIsLoading(true);
-    // TODO: Connect Supabase email OTP — supabase.auth.signInWithOtp({ email: data.email })
-    await new Promise((r) => setTimeout(r, 900));
-    setIsLoading(false);
-    toast.success(`OTP sent to ${data.email}`);
-    setMode('otp-verify');
+    try {
+      await sendEmailOTP(data.email);
+      toast.success(`OTP sent to ${data.email}`);
+      setMode('otp-verify');
+    } catch (err: any) {
+      toast.error(err?.message || 'Failed to send OTP. Please try again.');
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   const handleOTPVerify = async (data: OTPForm) => {
     setIsLoading(true);
-    // TODO: Connect Supabase OTP verify — supabase.auth.verifyOtp({ email, token: data.otp, type: 'email' })
-    await new Promise((r) => setTimeout(r, 900));
-    setIsLoading(false);
-    if (data.otp === '123456') {
-      toast.success('Email verified! Welcome to GateMathics.');
+    try {
+      await verifyEmailOTP(emailForm.getValues('email'), data.otp);
+      toast.success('Welcome to GateMathics!');
       router.push('/');
-    } else {
-      toast.error('Invalid OTP — use the demo code 123456');
-      otpForm.setError('otp', { message: 'Invalid OTP. Demo code: 123456' });
+      router.refresh();
+    } catch (err: any) {
+      toast.error(err?.message || 'Invalid OTP. Please check your email and try again.');
+      otpForm.setError('otp', { message: 'Invalid or expired OTP' });
+    } finally {
+      setIsLoading(false);
     }
   };
 
@@ -249,54 +223,22 @@ export default function AuthForm({ onGuestClick }: AuthFormProps) {
           <div className="flex items-center justify-between">
             <button
               type="button"
-              onClick={() => setMode('email-otp')}
-              className="text-xs text-muted-foreground hover:text-foreground transition-colors"
+              onClick={() => { setMode('email-otp'); otpForm.reset(); }}
+              className="text-sm text-muted-foreground hover:text-foreground transition-colors"
             >
               ← Change email
             </button>
             <button
               type="button"
+              disabled={isLoading}
               onClick={() => emailForm.handleSubmit(handleEmailSubmit)()}
-              className="text-xs text-primary hover:text-primary/80 transition-colors"
+              className="text-sm text-primary hover:underline transition-colors"
             >
               Resend OTP
             </button>
           </div>
         </form>
       )}
-
-      {/* Demo credentials */}
-      <div className="mt-6">
-        <button
-          onClick={() => setShowDemo(!showDemo)}
-          className="flex items-center gap-2 text-xs text-muted-foreground hover:text-foreground transition-colors w-full"
-        >
-          <div className="flex-1 h-px bg-border" />
-          <span className="flex items-center gap-1 px-2 flex-shrink-0">
-            Demo credentials
-            {showDemo ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
-          </span>
-          <div className="flex-1 h-px bg-border" />
-        </button>
-
-        {showDemo && (
-          <div className="mt-3 p-3 rounded-xl bg-muted/50 border border-border/50 flex flex-col gap-2">
-            <p className="text-[11px] text-muted-foreground mb-1">Use these to explore the app:</p>
-            <CopyField label="Email" value={DEMO_EMAIL} />
-            <CopyField label="OTP (demo code)" value="123456" />
-            <p className="text-[10px] text-muted-foreground mt-1">
-              Enter the email above → use OTP code 123456 to sign in.
-            </p>
-          </div>
-        )}
-      </div>
-
-      {/* Terms */}
-      <p className="text-[11px] text-muted-foreground text-center mt-6 leading-relaxed">
-        By signing in, you agree to our{' '}
-        <a href="#" className="text-primary hover:underline">Terms of Service</a> and{' '}
-        <a href="#" className="text-primary hover:underline">Privacy Policy</a>.
-      </p>
     </div>
   );
 }

@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import { Loader2, UserCircle, AlertTriangle } from 'lucide-react';
 import Modal from '@/components/ui/Modal';
+import { useAuth } from '@/contexts/AuthContext';
 
 interface GuestForm {
   guestName: string;
@@ -17,18 +18,24 @@ interface GuestModalProps {
 
 export default function GuestModal({ open, onClose }: GuestModalProps) {
   const router = useRouter();
+  const { signInAsGuest } = useAuth();
   const [isLoading, setIsLoading] = useState(false);
   const { register, handleSubmit, formState: { errors }, reset } = useForm<GuestForm>();
 
   const handleGuestSubmit = async (data: GuestForm) => {
     setIsLoading(true);
-    // TODO: Create temp guest record in Supabase — insert into guest_sessions table with name, expires_at (24h)
-    await new Promise((r) => setTimeout(r, 700));
-    setIsLoading(false);
-    toast.success(`Welcome, ${data.guestName}! Guest session started.`);
-    reset();
-    onClose();
-    router.push('/');
+    try {
+      await signInAsGuest(data.guestName);
+      toast.success(`Welcome, ${data.guestName}! Guest session started.`);
+      reset();
+      onClose();
+      router.push('/');
+      router.refresh();
+    } catch (err: any) {
+      toast.error(err?.message || 'Failed to start guest session. Please try again.');
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   return (

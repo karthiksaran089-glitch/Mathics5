@@ -27,11 +27,10 @@ export default function QuestionTimer({ totalSeconds, stopped, onTimeout, onTick
     intervalRef.current = setInterval(() => {
       setRemaining((prev) => {
         const next = prev - 1;
-        onTick?.(next);
         if (next <= 0 && !hasTimedOut.current) {
           hasTimedOut.current = true;
           clearInterval(intervalRef.current!);
-          onTimeout();
+          setTimeout(() => onTimeout(), 0);
           return 0;
         }
         return next;
@@ -41,7 +40,14 @@ export default function QuestionTimer({ totalSeconds, stopped, onTimeout, onTick
     return () => {
       if (intervalRef.current) clearInterval(intervalRef.current);
     };
-  }, [stopped, onTimeout, onTick]);
+  }, [stopped, onTimeout]);
+
+  // Fire onTick outside the state updater to avoid setState-in-render warnings
+  useEffect(() => {
+    if (!stopped) {
+      onTick?.(remaining);
+    }
+  }, [remaining, stopped]);
 
   const pct = (remaining / totalSeconds) * 100;
   const isUrgent = remaining <= 10;
