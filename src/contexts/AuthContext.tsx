@@ -20,7 +20,69 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   const [guestSession, setGuestSession] = useState<{ name: string; token: string } | null>(null);
   const supabase = createClient();
 
+  // Ensure user profile exists with Silver rank and zeroed stats on first sign-in
+  const ensureUserProfile = async (authUser: any) => {
+    if (!authUser || !supabase) return;
+    try {
+      const { data: existing } = await supabase
+        .from('user_profiles')
+        .select('id')
+        .eq('id', authUser.id)
+        .single();
+
+      if (!existing) {
+        // First-time user: create profile with Silver rank and all stats zeroed
+        await supabase.from('user_profiles').upsert({
+          id: authUser.id,
+          email: authUser.email ?? '',
+          display_name:
+            authUser.user_metadata?.full_name ||
+            authUser.user_metadata?.name ||
+            (authUser.email ? authUser.email.split('@')[0] : 'User'),
+          avatar_url:
+            authUser.user_metadata?.avatar_url ||
+            authUser.user_metadata?.picture ||
+            '',
+          auth_method: authUser.app_metadata?.provider === 'google' ? 'google' : 'email_otp',
+          rank: 'Silver',
+          lp: 0,
+          total_questions_answered: 0,
+          total_correct: 0,
+          total_incorrect: 0,
+          total_timeout: 0,
+          overall_accuracy: 0,
+          avg_answer_speed_seconds: 0,
+          daily_streak: 0,
+          longest_streak: 0,
+          total_sessions: 0,
+          total_ranked_sessions: 0,
+          total_practice_sessions: 0,
+        }, { onConflict: 'id', ignoreDuplicates: true });
+      }
+    } catch {
+      // Profile creation is best-effort; DB trigger handles it as fallback
+    }
+  };
+
   useEffect(() => {
+    // Restore guest session from localStorage (client-only, safe inside useEffect)
+    const stored = localStorage.getItem('gm_guest_session');
+    if (stored) {
+      try {
+        const parsed = JSON.parse(stored);
+        if (parsed?.token && parsed?.name) {
+          setGuestSession(parsed);
+        }
+      } catch {
+        localStorage.removeItem('gm_guest_session');
+      }
+    }
+
+    if (!supabase) {
+      setLoading(false);
+      return;
+    }
+
     supabase.auth.getSession().then(({ data: { session } }) => {
       setSession(session);
       setUser(session?.user ?? null);
@@ -29,28 +91,19 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
 
     const {
       data: { subscription }
-    } = supabase.auth.onAuthStateChange((_event, session) => {
+    } = supabase.auth.onAuthStateChange((event, session) => {
       setSession(session);
       setUser(session?.user ?? null);
       setLoading(false);
+
+      // On first sign-in, ensure profile is initialized
+      if ((event === 'SIGNED_IN' || event === 'USER_UPDATED') && session?.user) {
+        ensureUserProfile(session.user);
+      }
     });
 
-    // Restore guest session from localStorage
-    if (typeof window !== 'undefined') {
-      const stored = localStorage.getItem('gm_guest_session');
-      if (stored) {
-        try {
-          const parsed = JSON.parse(stored);
-          if (parsed?.token && parsed?.name) {
-            setGuestSession(parsed);
-          }
-        } catch {
-          localStorage.removeItem('gm_guest_session');
-        }
-      }
-    }
-
     return () => subscription.unsubscribe();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // ── Google OAuth ──────────────────────────────────────────
@@ -89,7 +142,6 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
       type: 'email',
     });
     if (error) throw error;
-    // Profile is auto-created by DB trigger on first sign-in
     return data;
   };
 
@@ -105,17 +157,13 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
 
     const gs = { name: guestName, token: sessionToken };
     setGuestSession(gs);
-    if (typeof window !== 'undefined') {
-      localStorage.setItem('gm_guest_session', JSON.stringify(gs));
-    }
+    localStorage.setItem('gm_guest_session', JSON.stringify(gs));
     return gs;
   };
 
   const signOutGuest = () => {
     setGuestSession(null);
-    if (typeof window !== 'undefined') {
-      localStorage.removeItem('gm_guest_session');
-    }
+    localStorage.removeItem('gm_guest_session');
   };
 
   // ── Sign Out ──────────────────────────────────────────────

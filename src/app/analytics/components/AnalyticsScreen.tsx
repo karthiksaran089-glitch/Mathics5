@@ -1,10 +1,10 @@
 'use client';
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { TrendingUp, TrendingDown, Target, Zap, Flame, Trophy, Brain, Clock, BarChart3, Calendar, ChevronUp, ChevronDown, Minus, Star, BookOpen, Activity } from 'lucide-react';
 import { AreaChart, Area, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 import Badge from '@/components/ui/Badge';
 
-// ─── Mock Data ────────────────────────────────────────────────────────────────
+// ─── Static Data ──────────────────────────────────────────────────────────────
 
 const LP_TREND_DATA = [
   { day: 'Mon', lp: 620 }, { day: 'Tue', lp: 655 }, { day: 'Wed', lp: 640 },
@@ -41,23 +41,29 @@ const SESSION_HISTORY = [
 
 const AI_INSIGHTS = [
   { id: 'ai-1', type: 'strength', icon: '🔥', text: 'Your Algorithms accuracy jumped 12% this week — keep up the momentum!' },
-  { id: 'ai-2', type: 'weakness', icon: '⚠️', text: 'Theory of Computation needs attention. You\'re timing out on 40% of TOC questions.' },
+  { id: 'ai-2', type: 'weakness', icon: '⚠️', text: "Theory of Computation needs attention. You\'re timing out on 40% of TOC questions." },
   { id: 'ai-3', type: 'tip', icon: '💡', text: 'Your fastest answers come in the first 10 minutes of a session. Consider shorter, focused sessions.' },
-  { id: 'ai-4', type: 'goal', icon: '🎯', text: 'You\'re 153 LP away from Gold rank. At your current pace, you\'ll reach it in ~4 days.' },
+  { id: 'ai-4', type: 'goal', icon: '🎯', text: "You're 153 LP away from Gold rank. At your current pace, you'll reach it in ~4 days." },
 ];
 
-// Activity streak calendar — last 35 days
-function generateActivityData() {
+// Deterministic activity data — counts seeded by index to avoid Math.random() on SSR
+const STATIC_ACTIVITY_COUNTS = [
+  3, 1, 2, 0, 4, 2, 1,
+  0, 3, 2, 1, 4, 0, 2,
+  1, 3, 0, 2, 4, 1, 3,
+  2, 0, 1, 3, 2, 4, 1,
+  0, 2, 3, 1, 4, 2, 1,
+];
+
+function generateActivityData(): { date: string; count: number }[] {
   const data: { date: string; count: number }[] = [];
-  const today = new Date(2026, 5, 2); // June 2, 2026
+  // Use a fixed reference date to avoid SSR/client mismatch
+  const baseDate = new Date('2026-06-02T00:00:00.000Z');
   for (let i = 34; i >= 0; i--) {
-    const d = new Date(today);
-    d.setDate(today.getDate() - i);
+    const d = new Date(baseDate);
+    d.setUTCDate(baseDate.getUTCDate() - i);
     const dateStr = d.toISOString().split('T')[0];
-    // Simulate activity: most days have some, some days off
-    const rand = Math.random();
-    const count = rand > 0.25 ? Math.floor(rand * 4) + 1 : 0;
-    data.push({ date: dateStr, count });
+    data.push({ date: dateStr, count: STATIC_ACTIVITY_COUNTS[34 - i] ?? 0 });
   }
   return data;
 }
@@ -106,6 +112,11 @@ function ActivityCell({ count }: { count: number }) {
 
 export default function AnalyticsScreen() {
   const [sessionFilter, setSessionFilter] = useState<'All' | 'Ranked' | 'Practice'>('All');
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
 
   const totalLP = 847;
   const rank = getRankForLP(totalLP);
@@ -229,21 +240,24 @@ export default function AnalyticsScreen() {
               </div>
               <span className="text-xs text-muted-foreground">Last 7 days</span>
             </div>
-            <ResponsiveContainer width="100%" height={180}>
-              <AreaChart data={LP_TREND_DATA} margin={{ top: 4, right: 4, left: -20, bottom: 0 }}>
-                <defs>
-                  <linearGradient id="lpGrad" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#7C3AED" stopOpacity={0.3} />
-                    <stop offset="95%" stopColor="#7C3AED" stopOpacity={0} />
-                  </linearGradient>
-                </defs>
-                <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
-                <XAxis dataKey="day" tick={{ fontSize: 11, fill: 'var(--muted-foreground)' }} axisLine={false} tickLine={false} />
-                <YAxis tick={{ fontSize: 11, fill: 'var(--muted-foreground)' }} axisLine={false} tickLine={false} />
-                <Tooltip content={<CustomTooltip />} />
-                <Area type="monotone" dataKey="lp" stroke="#7C3AED" strokeWidth={2} fill="url(#lpGrad)" dot={{ fill: '#7C3AED', r: 3 }} activeDot={{ r: 5 }} />
-              </AreaChart>
-            </ResponsiveContainer>
+            {mounted && (
+              <ResponsiveContainer width="100%" height={180}>
+                <AreaChart data={LP_TREND_DATA} margin={{ top: 4, right: 4, left: -20, bottom: 0 }}>
+                  <defs>
+                    <linearGradient id="lpGrad" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="5%" stopColor="#7C3AED" stopOpacity={0.3} />
+                      <stop offset="95%" stopColor="#7C3AED" stopOpacity={0} />
+                    </linearGradient>
+                  </defs>
+                  <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
+                  <XAxis dataKey="day" tick={{ fontSize: 11, fill: 'var(--muted-foreground)' }} axisLine={false} tickLine={false} />
+                  <YAxis tick={{ fontSize: 11, fill: 'var(--muted-foreground)' }} axisLine={false} tickLine={false} />
+                  <Tooltip content={<CustomTooltip />} />
+                  <Area type="monotone" dataKey="lp" stroke="#7C3AED" strokeWidth={2} fill="url(#lpGrad)" dot={{ fill: '#7C3AED', r: 3 }} activeDot={{ r: 5 }} />
+                </AreaChart>
+              </ResponsiveContainer>
+            )}
+            {!mounted && <div className="h-[180px] bg-muted/20 rounded-lg animate-pulse" />}
           </div>
 
           {/* Answer Speed by Session */}
@@ -255,15 +269,18 @@ export default function AnalyticsScreen() {
               </div>
               <span className="text-xs text-muted-foreground">Avg seconds/Q</span>
             </div>
-            <ResponsiveContainer width="100%" height={180}>
-              <BarChart data={SPEED_BY_SESSION} margin={{ top: 4, right: 4, left: -20, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
-                <XAxis dataKey="session" tick={{ fontSize: 11, fill: 'var(--muted-foreground)' }} axisLine={false} tickLine={false} />
-                <YAxis tick={{ fontSize: 11, fill: 'var(--muted-foreground)' }} axisLine={false} tickLine={false} />
-                <Tooltip content={<CustomTooltip />} />
-                <Bar dataKey="avg" fill="#06B6D4" radius={[4, 4, 0, 0]} />
-              </BarChart>
-            </ResponsiveContainer>
+            {mounted && (
+              <ResponsiveContainer width="100%" height={180}>
+                <BarChart data={SPEED_BY_SESSION} margin={{ top: 4, right: 4, left: -20, bottom: 0 }}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
+                  <XAxis dataKey="session" tick={{ fontSize: 11, fill: 'var(--muted-foreground)' }} axisLine={false} tickLine={false} />
+                  <YAxis tick={{ fontSize: 11, fill: 'var(--muted-foreground)' }} axisLine={false} tickLine={false} />
+                  <Tooltip content={<CustomTooltip />} />
+                  <Bar dataKey="avg" fill="#06B6D4" radius={[4, 4, 0, 0]} />
+                </BarChart>
+              </ResponsiveContainer>
+            )}
+            {!mounted && <div className="h-[180px] bg-muted/20 rounded-lg animate-pulse" />}
           </div>
         </div>
 
@@ -310,7 +327,7 @@ export default function AnalyticsScreen() {
                   className={`flex items-start gap-3 p-3 rounded-xl border ${
                     insight.type === 'strength' ? 'bg-success/8 border-success/20' :
                     insight.type === 'weakness' ? 'bg-warning/8 border-warning/20' :
-                    insight.type === 'goal'? 'bg-primary/8 border-primary/20' : 'bg-muted/40 border-border'
+                    insight.type === 'goal' ? 'bg-primary/8 border-primary/20' : 'bg-muted/40 border-border'
                   }`}
                 >
                   <span className="text-base flex-shrink-0 mt-0.5">{insight.icon}</span>

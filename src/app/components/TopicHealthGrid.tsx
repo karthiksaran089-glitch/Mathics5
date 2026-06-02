@@ -49,11 +49,11 @@ export default function TopicHealthGrid() {
             key={topic.id}
             className="flex flex-col gap-2 p-3 rounded-lg bg-muted/50 hover:bg-muted transition-colors"
           >
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-foreground truncate max-w-[120px]" title={topic.name}>
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-semibold text-foreground flex-1 min-w-0" title={topic.name}>
                 {topic.name}
               </span>
-              <span className={`text-xs font-bold font-mono-data ${getAccuracyColor(topic.accuracy)}`}>
+              <span className={`text-xs font-bold font-mono-data flex-shrink-0 ${getAccuracyColor(topic.accuracy)}`}>
                 {topic.accuracy}%
               </span>
             </div>

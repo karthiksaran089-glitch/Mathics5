@@ -1,5 +1,13 @@
-export function createClient(...args) {
-  // eslint-disable-next-line no-console
-  console.warn('Placeholder: createClient is not implemented yet.', args);
-  return null;
+import { createBrowserClient } from '@supabase/ssr';
+
+export function createClient() {
+  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+
+  if (!supabaseUrl || !supabaseAnonKey) {
+    console.warn('Supabase env vars not set: NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY are required.');
+    return null as any;
+  }
+
+  return createBrowserClient(supabaseUrl, supabaseAnonKey);
 }

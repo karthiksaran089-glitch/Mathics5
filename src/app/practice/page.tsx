@@ -1,4 +1,4 @@
-import PracticeModeClient from './components/PracticeModeClient';
+import PracticeModeClient from './components/PracticeMode';
 import AppLayout from '@/components/AppLayout';
 
 export default function PracticeModePage() {

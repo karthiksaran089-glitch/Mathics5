@@ -8,4 +8,4 @@ export default function RankedModePage() {
       <RankedModeClient />
     </AppLayout>
   );
-}a
+}

@@ -1,28 +1,29 @@
 'use client';
 import React, { useState } from 'react';
 import { toast } from 'sonner';
-import { Trophy, Ban, CheckCircle2, Info, Swords } from 'lucide-react';
+import { Trophy, Ban, Info } from 'lucide-react';
 
 const ALL_TOPICS = [
-  { id: 'topic-os', name: 'Operating Systems', short: 'OS', completion: 78, weight: 'High' },
-  { id: 'topic-dbms', name: 'DBMS', short: 'DBMS', completion: 82, weight: 'Medium' },
-  { id: 'topic-algo', name: 'Algorithms', short: 'Algo', completion: 71, weight: 'High' },
-  { id: 'topic-ds', name: 'Data Structures', short: 'DS', completion: 85, weight: 'High' },
-  { id: 'topic-cn', name: 'Computer Networks', short: 'CN', completion: 67, weight: 'High' },
-  { id: 'topic-toc', name: 'Theory of Computation', short: 'TOC', completion: 61, weight: 'High' },
-  { id: 'topic-co', name: 'Computer Organisation', short: 'CO', completion: 74, weight: 'Medium' },
+  { id: 'topic-os', name: 'Operating Systems', short: 'OS', completion: 72, weight: 'High' },
+  { id: 'topic-dbms', name: 'DBMS', short: 'DBMS', completion: 58, weight: 'Medium' },
+  { id: 'topic-algo', name: 'Algorithms', short: 'ALGO', completion: 81, weight: 'High' },
+  { id: 'topic-ds', name: 'Data Structures', short: 'DS', completion: 76, weight: 'High' },
+  { id: 'topic-cn', name: 'Computer Networks', short: 'CN', completion: 64, weight: 'High' },
+  { id: 'topic-toc', name: 'Theory of Computation', short: 'TOC', completion: 43, weight: 'High' },
+  { id: 'topic-co', name: 'Computer Organisation', short: 'COA', completion: 55, weight: 'Medium' },
   { id: 'topic-dm', name: 'Discrete Mathematics', short: 'DM', completion: 69, weight: 'Medium' },
-  { id: 'topic-pl', name: 'Programming Languages', short: 'PL', completion: 80, weight: 'Low' },
-  { id: 'topic-cd', name: 'Compiler Design', short: 'CD', completion: 55, weight: 'Medium' },
-  { id: 'topic-se', name: 'Software Engineering', short: 'SE', completion: 88, weight: 'Low' },
-  { id: 'topic-ai', name: 'Artificial Intelligence', short: 'AI', completion: 73, weight: 'Low' },
+  { id: 'topic-pl', name: 'Programming Languages', short: 'PL', completion: 77, weight: 'Low' },
+  { id: 'topic-cd', name: 'Software Engineering', short: 'CD', completion: 82, weight: 'Medium' },
+  { id: 'topic-se', name: 'Compiler Software', short: 'SE', completion: 82, weight: 'Low' },
+  { id: 'topic-ai', name: 'Artificial Intelligence', short: 'AI', completion: 48, weight: 'Low' },
 ];
 
 const LP_WAGERS = [
-  { key: 'wager-50', value: 50, label: '50 LP', difficulty: 'Easy', desc: 'Fundamental concepts, lower risk', color: 'text-success border-success/30 bg-success/10' },
-  { key: 'wager-100', value: 100, label: '100 LP', difficulty: 'Medium', desc: 'Application problems, balanced', color: 'text-info border-info/30 bg-info/10' },
-  { key: 'wager-200', value: 200, label: '200 LP', difficulty: 'Hard', desc: 'GATE-level analysis, high risk', color: 'text-warning border-warning/30 bg-warning/10' },
-  { key: 'wager-500', value: 500, label: '500 LP', difficulty: 'Expert', desc: 'Grandmaster questions, maximum stakes', color: 'text-danger border-danger/30 bg-danger/10' },
+  { key: 'wager-25', value: 25, label: '25 LP' },
+  { key: 'wager-50', value: 50, label: '50 LP' },
+  { key: 'wager-75', value: 75, label: '75 LP' },
+  { key: 'wager-100', value: 100, label: '100 LP' },
+  { key: 'wager-150', value: 150, label: '150 LP' },
 ];
 
 interface DraftBanPhaseProps {
@@ -32,7 +33,7 @@ interface DraftBanPhaseProps {
 export default function DraftBanPhase({ onStart }: DraftBanPhaseProps) {
   const [selectedTopics, setSelectedTopics] = useState<string[]>([]);
   const [bannedTopics, setBannedTopics] = useState<string[]>([]);
-  const [lpWager, setLpWager] = useState(100);
+  const [lpWager, setLpWager] = useState(50);
   const [mode, setMode] = useState<'select' | 'ban'>('select');
 
   const toggleTopic = (topicId: string) => {
@@ -44,6 +45,10 @@ export default function DraftBanPhase({ onStart }: DraftBanPhaseProps) {
     } else {
       if (selectedTopics.includes(topicId)) {
         toast.error('Cannot ban a selected topic. Deselect it first.');
+        return;
+      }
+      if (!bannedTopics.includes(topicId) && bannedTopics.length >= 2) {
+        toast.error('You can only ban up to 2 topics.');
         return;
       }
       setBannedTopics((prev) =>
@@ -67,101 +72,69 @@ export default function DraftBanPhase({ onStart }: DraftBanPhaseProps) {
   };
 
   return (
-    <div className="max-w-4xl mx-auto">
-      <div className="mb-6">
-        <div className="flex items-center gap-3 mb-2">
-          <div className="w-10 h-10 rounded-xl bg-primary/20 flex items-center justify-center">
-            <Swords size={20} className="text-primary" />
-          </div>
-          <div>
-            <h1 className="text-xl font-bold text-foreground">Ranked Match Setup</h1>
-            <p className="text-sm text-muted-foreground">Configure your match — choose topics and set your LP wager</p>
-          </div>
-        </div>
-      </div>
-
+    <div className="w-full">
       {/* Topic Pool */}
-      <div className="card-elevated p-5 mb-5">
-        <div className="flex items-center justify-between mb-4">
+      <div className="card-elevated p-4 mb-4">
+        <div className="flex items-center justify-between mb-3">
           <div>
             <h2 className="text-sm font-semibold text-foreground">Topic Pool</h2>
-            <p className="text-xs text-muted-foreground mt-0.5">
-              Select topics to focus on, or ban topics to exclude them
-            </p>
+            <p className="text-xs text-muted-foreground mt-0.5">Ban topics you want to avoid.</p>
           </div>
-          {/* Select / Ban toggle */}
-          <div className="flex rounded-lg border border-border overflow-hidden">
-            <button
-              onClick={() => setMode('select')}
-              className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold transition-colors ${
-                mode === 'select' ? 'bg-primary text-white' : 'text-muted-foreground hover:text-foreground'
-              }`}
-            >
-              <CheckCircle2 size={12} />
-              Select
-            </button>
-            <button
-              onClick={() => setMode('ban')}
-              className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold transition-colors ${
-                mode === 'ban' ? 'bg-danger text-white' : 'text-muted-foreground hover:text-foreground'
-              }`}
-            >
-              <Ban size={12} />
-              Ban
-            </button>
-          </div>
+          <span className="text-xs text-muted-foreground">{bannedTopics.length}/2 bans</span>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+        {/* 2-column grid on mobile, 3-column on large screens */}
+        <div className="grid grid-cols-2 lg:grid-cols-3 gap-2">
           {ALL_TOPICS.map((topic) => {
             const state = getTopicState(topic.id);
+            const isBanned = state === 'banned';
+            const isSelected = state === 'selected';
             return (
               <button
                 key={topic.id}
                 onClick={() => toggleTopic(topic.id)}
-                className={`flex items-center gap-3 p-3 rounded-xl border text-left transition-all duration-150 ${
-                  state === 'selected' ?'border-primary/60 bg-primary/10'
-                    : state === 'banned' ?'border-danger/40 bg-danger/10 opacity-60' :'border-border bg-muted/30 hover:border-border/80 hover:bg-muted/60'
+                className={`flex flex-col p-3 rounded-xl border text-left transition-all duration-150 w-full ${
+                  isSelected
+                    ? 'border-primary/60 bg-primary/10'
+                    : isBanned
+                    ? 'border-danger/40 bg-danger/10 opacity-60' :'border-border bg-muted/30 hover:border-border/80 hover:bg-muted/60'
                 }`}
               >
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-1.5 mb-1">
-                    <span className={`text-xs font-bold ${
-                      state === 'selected' ? 'text-primary' : state === 'banned' ? 'text-danger line-through' : 'text-foreground'
-                    }`}>
-                      {topic.name}
-                    </span>
-                    {state === 'banned' && <Ban size={10} className="text-danger flex-shrink-0" />}
-                    {state === 'selected' && <CheckCircle2 size={10} className="text-primary flex-shrink-0" />}
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <div className="flex-1 h-1 progress-bar-bg">
-                      <div
-                        className={`h-1 rounded-full ${
-                          topic.completion >= 80 ? 'bg-success' : topic.completion >= 65 ? 'bg-accent' : 'bg-danger'
-                        }`}
-                        style={{ width: `${topic.completion}%` }}
-                      />
-                    </div>
-                    <span className={`text-[10px] font-mono-data font-semibold flex-shrink-0 ${
-                      topic.completion >= 80 ? 'text-success' : topic.completion >= 65 ? 'text-accent' : 'text-danger'
-                    }`}>
-                      {topic.completion}%
-                    </span>
-                  </div>
+                {/* Short label + percentage row */}
+                <div className="flex items-center justify-between mb-1">
+                  <span className="text-[10px] font-bold text-muted-foreground bg-muted px-1.5 py-0.5 rounded">
+                    {topic.short}
+                  </span>
+                  <span className={`text-[11px] font-bold font-mono-data ${
+                    topic.completion >= 80 ? 'text-success' :
+                    topic.completion >= 65 ? 'text-accent' : 'text-danger'
+                  }`}>
+                    {isBanned && <span className="text-danger">●</span>}
+                    {topic.completion}%
+                  </span>
                 </div>
-                <div className={`text-[9px] font-bold px-1.5 py-0.5 rounded flex-shrink-0 ${
-                  topic.weight === 'High' ? 'bg-danger/20 text-danger' :
-                  topic.weight === 'Medium'? 'bg-accent/20 text-accent' : 'bg-muted text-muted-foreground'
+                {/* Topic name */}
+                <p className={`text-xs font-semibold leading-tight mb-2 ${
+                  isSelected ? 'text-primary' : isBanned ? 'text-danger line-through' : 'text-foreground'
                 }`}>
-                  {topic.weight}
+                  {topic.name}
+                </p>
+                {/* Progress bar */}
+                <div className="w-full h-1 progress-bar-bg rounded-full">
+                  <div
+                    className={`h-1 rounded-full ${
+                      topic.completion >= 80 ? 'bg-success' :
+                      topic.completion >= 65 ? 'bg-accent' : 'bg-danger'
+                    }`}
+                    style={{ width: `${topic.completion}%` }}
+                  />
                 </div>
               </button>
             );
           })}
         </div>
 
-        <div className="flex items-center gap-4 mt-4 pt-4 border-t border-border">
+        <div className="flex items-center gap-4 mt-3 pt-3 border-t border-border">
           <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
             <div className="w-2 h-2 rounded-full bg-primary" />
             {selectedTopics.length} selected
@@ -172,61 +145,45 @@ export default function DraftBanPhase({ onStart }: DraftBanPhaseProps) {
           </div>
           <div className="flex items-center gap-1.5 text-xs text-muted-foreground ml-auto">
             <Info size={11} />
-            {selectedTopics.length === 0 ? 'All available topics in pool' : `${selectedTopics.length} topic${selectedTopics.length > 1 ? 's' : ''} in pool`}
+            {selectedTopics.length === 0 ? 'All topics in pool' : `${selectedTopics.length} topic${selectedTopics.length > 1 ? 's' : ''} in pool`}
           </div>
         </div>
       </div>
 
       {/* LP Wager */}
-      <div className="card-elevated p-5 mb-5">
-        <h2 className="text-sm font-semibold text-foreground mb-1">LP Wager</h2>
-        <p className="text-xs text-muted-foreground mb-4">
-          Higher wager = harder questions, bigger LP gain or loss per answer
-        </p>
-
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+      <div className="card-elevated p-4 mb-4">
+        <h2 className="text-sm font-semibold text-foreground mb-3">LP Wager</h2>
+        <div className="flex flex-wrap gap-2">
           {LP_WAGERS.map((wager) => (
             <button
               key={wager.key}
               onClick={() => setLpWager(wager.value)}
-              className={`p-4 rounded-xl border text-left transition-all duration-150 ${
+              className={`flex items-center gap-1.5 px-4 py-2 rounded-full border text-sm font-semibold transition-all duration-150 ${
                 lpWager === wager.value
-                  ? wager.color + 'ring-2 ring-current ring-opacity-30' :'border-border bg-muted/30 hover:bg-muted/60'
+                  ? 'border-primary bg-primary/20 text-primary ring-2 ring-primary/30' :'border-border bg-muted/30 text-muted-foreground hover:bg-muted/60'
               }`}
             >
-              <div className="flex items-center justify-between mb-2">
-                <span className={`font-mono-data text-lg font-bold ${lpWager === wager.value ? '' : 'text-foreground'}`}>
-                  {wager.label}
-                </span>
-                {lpWager === wager.value && (
-                  <CheckCircle2 size={14} />
-                )}
-              </div>
-              <p className={`text-[11px] font-semibold mb-1 ${lpWager === wager.value ? '' : 'text-muted-foreground'}`}>
-                {wager.difficulty}
-              </p>
-              <p className={`text-[10px] leading-relaxed ${lpWager === wager.value ? 'opacity-80' : 'text-muted-foreground'}`}>
-                {wager.desc}
-              </p>
+              <span className="text-accent">⚡</span>
+              {wager.label}
             </button>
           ))}
         </div>
       </div>
 
       {/* Start Button */}
-      <div className="flex items-center justify-between p-5 card-elevated">
+      <div className="flex items-center justify-between p-4 card-elevated mb-20 md:mb-4">
         <div>
           <p className="text-sm font-semibold text-foreground">Ready to compete?</p>
           <p className="text-xs text-muted-foreground mt-0.5">
-            10 questions · {lpWager} LP per question · {selectedTopics.length === 0 ? 'All topics' : `${selectedTopics.length} topic${selectedTopics.length > 1 ? 's' : ''}`}
+            10 questions · {lpWager} LP wager
           </p>
         </div>
         <button
           onClick={handleStart}
-          className="btn-primary flex items-center gap-2 px-8 py-3 text-sm glow-primary"
+          className="btn-primary flex items-center gap-2 px-6 py-2.5 text-sm glow-primary"
         >
-          <Trophy size={16} />
-          Start Ranked Match
+          <Trophy size={15} />
+          Start Match
         </button>
       </div>
     </div>

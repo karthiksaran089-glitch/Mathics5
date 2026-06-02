@@ -148,7 +148,8 @@ export default function RankedModeClient() {
     <div className="min-h-screen bg-background">
       <RankedHeader session={session} />
 
-      <div className="max-w-screen-xl mx-auto px-4 lg:px-8 py-6">
+      {/* Full-width container with equal px-4 padding, no left offset */}
+      <div className="w-full px-4 py-4 lg:max-w-screen-xl lg:mx-auto lg:px-8 lg:py-6">
         {session.phase === 'lobby' && (
           <DraftBanPhase onStart={startMatch} />
         )}
@@ -166,6 +167,7 @@ export default function RankedModeClient() {
           <SummaryPhase session={session} onPlayAgain={playAgain} />
         )}
       </div>
+
       <Toast />
     </div>
   );

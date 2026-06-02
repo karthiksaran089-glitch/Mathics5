@@ -1,6 +1,7 @@
 'use client';
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import AppSidebar from './AppSidebar';
+import MobileBottomNav from './MobileBottomNav';
 import Toast from '@/components/ui/Toast';
 
 interface AppLayoutProps {
@@ -10,6 +11,12 @@ interface AppLayoutProps {
 export default function AppLayout({ children }: AppLayoutProps) {
   const [collapsed, setCollapsed] = useState(false);
   const [theme, setTheme] = useState<'dark' | 'light'>('dark');
+
+  // Sync theme state with the actual DOM class on mount
+  useEffect(() => {
+    const isDark = document.documentElement.classList.contains('dark');
+    setTheme(isDark ? 'dark' : 'light');
+  }, []);
 
   const handleThemeToggle = () => {
     const newTheme = theme === 'dark' ? 'light' : 'dark';
@@ -23,15 +30,21 @@ export default function AppLayout({ children }: AppLayoutProps) {
 
   return (
     <div className="flex h-screen overflow-hidden bg-background">
-      <AppSidebar
-        collapsed={collapsed}
-        onToggle={() => setCollapsed(!collapsed)}
-        theme={theme}
-        onThemeToggle={handleThemeToggle}
-      />
-      <main className="flex-1 overflow-y-auto scrollbar-thin">
+      {/* Sidebar: hidden on mobile, visible on md+ */}
+      <div className="hidden md:flex">
+        <AppSidebar
+          collapsed={collapsed}
+          onToggle={() => setCollapsed(!collapsed)}
+          theme={theme}
+          onThemeToggle={handleThemeToggle}
+        />
+      </div>
+      {/* Main content: add pb-16 on mobile to account for bottom nav */}
+      <main className="flex-1 overflow-y-auto scrollbar-thin pb-16 md:pb-0">
         {children}
       </main>
+      {/* Mobile bottom nav */}
+      <MobileBottomNav />
       <Toast />
     </div>
   );
