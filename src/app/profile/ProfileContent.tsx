@@ -1,9 +1,9 @@
 'use client';
 import React, { useEffect, useState } from 'react';
-import { User, Star, Zap, Flame, Target, BookOpen, Trophy, Edit2, Settings, Mail, LogOut, ChevronRight, X, Check, Bell, Shield, Camera } from 'lucide-react';
+import { User, Star, Zap, Flame, Target, BookOpen, Trophy, Edit2, Settings, Mail, LogOut, ChevronRight, X, Check, Shield, Camera } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import Badge from '@/components/ui/Badge';
-import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 
 interface UserProfile {
   display_name: string;
@@ -184,22 +184,12 @@ interface ProfileSettingsModalProps {
 }
 
 function ProfileSettingsModal({ onClose }: ProfileSettingsModalProps) {
-  const [emailNotifs, setEmailNotifs] = useState(true);
-  const [streakReminder, setStreakReminder] = useState(true);
-  const [rankUpdates, setRankUpdates] = useState(true);
-  const [saved, setSaved] = useState(false);
-
-  const handleSave = () => {
-    setSaved(true);
-    setTimeout(onClose, 800);
-  };
-
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm px-4">
       <div className="bg-card border border-border rounded-2xl w-full max-w-md shadow-2xl">
         <div className="flex items-center justify-between px-6 py-4 border-b border-border">
           <div className="flex items-center gap-2">
-            <Bell size={16} className="text-info" />
+            <Settings size={16} className="text-info" />
             <h2 className="text-sm font-bold text-foreground">Profile Settings</h2>
           </div>
           <button onClick={onClose} className="w-7 h-7 rounded-lg hover:bg-muted flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors">
@@ -207,38 +197,21 @@ function ProfileSettingsModal({ onClose }: ProfileSettingsModalProps) {
           </button>
         </div>
 
-        <div className="px-6 py-5 flex flex-col gap-4">
-          <p className="text-xs text-muted-foreground font-semibold uppercase tracking-wider">Notifications</p>
-
-          {[
-            { label: 'Email Notifications', desc: 'Receive updates and tips via email', value: emailNotifs, onChange: setEmailNotifs },
-            { label: 'Streak Reminders', desc: 'Get reminded to maintain your daily streak', value: streakReminder, onChange: setStreakReminder },
-            { label: 'Rank Updates', desc: 'Notify when your rank changes', value: rankUpdates, onChange: setRankUpdates },
-          ].map((item) => (
-            <div key={item.label} className="flex items-center justify-between p-3 rounded-xl bg-muted/40">
-              <div>
-                <p className="text-sm font-semibold text-foreground">{item.label}</p>
-                <p className="text-xs text-muted-foreground">{item.desc}</p>
-              </div>
-              <button
-                onClick={() => item.onChange(!item.value)}
-                className={`relative w-11 h-6 rounded-full transition-colors ${item.value ? 'bg-primary' : 'bg-muted'}`}
-              >
-                <span className={`absolute top-1 w-4 h-4 rounded-full bg-white shadow transition-all ${item.value ? 'left-6' : 'left-1'}`} />
-              </button>
+        <div className="px-6 py-6 flex flex-col gap-4">
+          <div className="flex flex-col items-center gap-3 text-center py-4">
+            <div className="w-12 h-12 rounded-full bg-muted flex items-center justify-center">
+              <Settings size={20} className="text-muted-foreground" />
             </div>
-          ))}
+            <p className="text-sm font-semibold text-foreground">No additional settings available</p>
+            <p className="text-xs text-muted-foreground max-w-xs">
+              Profile settings are managed automatically. Use &quot;Edit Profile&quot; to update your display name.
+            </p>
+          </div>
         </div>
 
-        <div className="flex items-center gap-3 px-6 py-4 border-t border-border">
-          <button onClick={onClose} className="flex-1 px-4 py-2.5 rounded-xl border border-border text-sm font-semibold text-muted-foreground hover:text-foreground hover:bg-muted transition-colors">
-            Cancel
-          </button>
-          <button
-            onClick={handleSave}
-            className="flex-1 px-4 py-2.5 rounded-xl bg-primary text-white text-sm font-semibold hover:bg-primary/90 transition-colors flex items-center justify-center gap-2"
-          >
-            {saved ? <><Check size={14} /> Saved!</> : 'Save Preferences'}
+        <div className="px-6 py-4 border-t border-border">
+          <button onClick={onClose} className="w-full px-4 py-2.5 rounded-xl bg-muted text-sm font-semibold text-foreground hover:bg-muted/80 transition-colors">
+            Close
           </button>
         </div>
       </div>
@@ -304,6 +277,7 @@ function AccountDetailsModal({ profile, onClose }: AccountDetailsModalProps) {
 
 // ── Main Profile Page ─────────────────────────────────────────────────────────
 export default function ProfilePage() {
+  const router = useRouter();
   const [profile, setProfile] = useState<UserProfile>(DEFAULT_PROFILE);
   const [mounted, setMounted] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -346,6 +320,15 @@ export default function ProfilePage() {
       .eq('id', user.id);
     if (error) throw new Error(error.message);
     setProfile((prev) => ({ ...prev, display_name: newName }));
+  };
+
+  const handleSignOut = async () => {
+    const supabase = createClient();
+    if (supabase) {
+      await supabase.auth.signOut();
+    }
+    localStorage.removeItem('gm_guest_session');
+    router.push('/sign-up-login-screen');
   };
 
   const rankIdx = RANK_ORDER.indexOf(profile.rank);
@@ -507,13 +490,13 @@ export default function ProfilePage() {
       </div>
 
       {/* Sign Out */}
-      <Link
-        href="/sign-up-login-screen"
+      <button
+        onClick={handleSignOut}
         className="flex items-center gap-3 px-4 py-3 rounded-xl border border-danger/30 bg-danger/5 text-danger hover:bg-danger/10 transition-colors w-full"
       >
         <LogOut size={16} />
         <span className="text-sm font-semibold">Sign Out</span>
-      </Link>
+      </button>
     </div>
   );
 }

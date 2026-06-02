@@ -7,6 +7,9 @@ export async function GET(request: NextRequest) {
   const code = searchParams.get('code');
   const next = searchParams.get('next') ?? '/';
 
+  // Use the deployed app URL as the base origin for redirects
+  const appOrigin = process.env.NEXT_PUBLIC_APP_URL || origin;
+
   if (code) {
     const supabase = await createClient();
     const { data: exchangeData, error } = await supabase.auth.exchangeCodeForSession(code);
@@ -50,9 +53,9 @@ export async function GET(request: NextRequest) {
         }, { onConflict: 'id', ignoreDuplicates: true });
       }
 
-      return NextResponse.redirect(`${origin}${next}`);
+      return NextResponse.redirect(`${appOrigin}${next}`);
     }
   }
 
-  return NextResponse.redirect(`${origin}/sign-up-login-screen`);
+  return NextResponse.redirect(`${appOrigin}/sign-up-login-screen`);
 }

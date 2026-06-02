@@ -108,10 +108,11 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
 
   // ── Google OAuth ──────────────────────────────────────────
   const signInWithGoogle = async () => {
+    const appUrl = process.env.NEXT_PUBLIC_APP_URL || window.location.origin;
     const { data, error } = await supabase.auth.signInWithOAuth({
       provider: 'google',
       options: {
-        redirectTo: `${window.location.origin}/auth/callback`,
+        redirectTo: `${appUrl}/auth/callback`,
         queryParams: {
           access_type: 'offline',
           prompt: 'consent',
@@ -124,10 +125,11 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
 
   // ── Email OTP ─────────────────────────────────────────────
   const sendEmailOTP = async (email: string) => {
+    const appUrl = process.env.NEXT_PUBLIC_APP_URL || window.location.origin;
     const { data, error } = await supabase.auth.signInWithOtp({
       email,
       options: {
-        emailRedirectTo: `${window.location.origin}/auth/callback`,
+        emailRedirectTo: `${appUrl}/auth/callback`,
         shouldCreateUser: true,
       },
     });
