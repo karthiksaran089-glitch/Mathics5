@@ -6,6 +6,7 @@ import { Trophy, BookOpen, BarChart3, User } from 'lucide-react';
 import Icon from '@/components/ui/AppIcon';
 
 
+
 const mobileNavItems = [
   { key: 'mob-ranked', href: '/ranked-mode-screen', icon: Trophy, label: 'Ranked' },
   { key: 'mob-practice', href: '/practice', icon: BookOpen, label: 'Practice' },

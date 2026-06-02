@@ -6,114 +6,135 @@ import QuestionTimer from '@/app/ranked-mode-screen/components/QuestionTimer';
 import { useChat } from '@/lib/hooks/useChat';
 import { toast } from 'sonner';
 import type { PracticeSessionState } from './PracticeModeClient';
+import {
+  fetchPracticeFallbackQuestion,
+  type FallbackQuestion,
+} from '@/lib/questions/fallbackQuestions';
 
-// Shared question bank — same as ranked mode, extended with difficulty tags
-const QUESTION_BANK = [
+// Topic ID → display name mapping (shared with PracticeConfigPhase)
+const TOPIC_MAP: Record<string, string> = {
+  'topic-os': 'Operating Systems', 'topic-dbms': 'DBMS', 'topic-algo': 'Algorithms',
+  'topic-ds': 'Data Structures', 'topic-cn': 'Computer Networks', 'topic-toc': 'Theory of Computation',
+  'topic-co': 'Computer Organisation', 'topic-dm': 'Discrete Mathematics', 'topic-pl': 'Programming Languages',
+  'topic-cd': 'Compiler Design', 'topic-se': 'Software Engineering', 'topic-ai': 'Artificial Intelligence',
+};
+
+// Static local question bank — last-resort fallback when both AI and Supabase are unavailable.
+const LOCAL_PRACTICE_BANK: FallbackQuestion[] = [
   {
-    id: 'pq-001', topic: 'Algorithms', difficulty: 'Medium' as const, timeLimit: 60,
+    id: 'local-p-001', topic: 'Algorithms', difficulty: 'Medium', timeLimit: 60,
     text: 'What is the time complexity of building a max-heap from an unsorted array of n elements using the standard bottom-up heapify algorithm?',
     options: ['O(n log n)', 'O(n)', 'O(log n)', 'O(n²)'],
     correct: 1,
-    explanation: 'Building a heap from an unsorted array using bottom-up heapify runs in O(n) time. Although each individual sift-down is O(log n), most elements are near the leaves and require only O(1) work. The total work sums to O(n) by analysis of the geometric series.',
+    explanation: 'Building a heap from an unsorted array using bottom-up heapify runs in O(n) time.',
+    hint: 'Think about how many nodes are at each level of the heap and how much work each sift-down requires at that level.',
   },
   {
-    id: 'pq-002', topic: 'Operating Systems', difficulty: 'Hard' as const, timeLimit: 75,
+    id: 'local-p-002', topic: 'Operating Systems', difficulty: 'Hard', timeLimit: 75,
     text: "In a system using the Banker's Algorithm for deadlock avoidance, a process is in a SAFE state if:",
     options: ['All resources are currently available', 'There exists a safe sequence of process execution', 'No process is waiting for resources', 'The system is in a consistent state'],
     correct: 1,
-    explanation: "The Banker's Algorithm defines a safe state as one where there exists at least one safe sequence — an ordering of all processes such that each process can obtain all its required resources and complete, then releasing those resources for subsequent processes.",
+    explanation: "The Banker's Algorithm defines a safe state as one where there exists at least one safe sequence.",
+    hint: 'A safe state does not mean all resources are free right now — it means there is an ordering where every process can eventually finish.',
   },
   {
-    id: 'pq-003', topic: 'DBMS', difficulty: 'Medium' as const, timeLimit: 60,
+    id: 'local-p-003', topic: 'DBMS', difficulty: 'Medium', timeLimit: 60,
     text: 'Which normal form is violated when a non-prime attribute depends on only part of a composite primary key?',
     options: ['1NF', '2NF', '3NF', 'BCNF'],
     correct: 1,
-    explanation: '2NF (Second Normal Form) is violated when a non-prime attribute has a partial dependency on a composite primary key — meaning it depends on only a subset of the key, not the full key.',
+    explanation: '2NF is violated when a non-prime attribute has a partial dependency on a composite primary key.',
+    hint: 'Focus on the word "partial" — the attribute depends on only a part of the composite key, not the whole key.',
   },
   {
-    id: 'pq-004', topic: 'Data Structures', difficulty: 'Easy' as const, timeLimit: 45,
+    id: 'local-p-004', topic: 'Data Structures', difficulty: 'Easy', timeLimit: 45,
     text: 'In a singly linked list, inserting a node at the beginning (head) has time complexity:',
     options: ['O(n)', 'O(log n)', 'O(1)', 'O(n log n)'],
     correct: 2,
-    explanation: 'Inserting at the head of a singly linked list is O(1) because it only requires creating the new node, setting its next pointer to the current head, and updating the head pointer.',
+    explanation: 'Inserting at the head of a singly linked list is O(1).',
+    hint: 'You do not need to traverse the list at all — you only update the head pointer.',
   },
   {
-    id: 'pq-005', topic: 'Theory of Computation', difficulty: 'Hard' as const, timeLimit: 90,
+    id: 'local-p-005', topic: 'Theory of Computation', difficulty: 'Hard', timeLimit: 90,
     text: 'Which of the following languages is NOT context-free?',
     options: ['L = {aⁿbⁿ | n ≥ 0}', 'L = {aⁿbⁿcⁿ | n ≥ 0}', 'L = {ww^R | w ∈ {a,b}*}', 'L = {aⁿb²ⁿ | n ≥ 0}'],
     correct: 1,
-    explanation: 'L = {aⁿbⁿcⁿ | n ≥ 0} is NOT context-free. It requires counting and matching three quantities simultaneously, which a pushdown automaton (PDA) cannot do.',
+    explanation: 'L = {aⁿbⁿcⁿ | n ≥ 0} is NOT context-free.',
+    hint: 'A pushdown automaton has only one stack. Think about how many independent counts are needed.',
   },
   {
-    id: 'pq-006', topic: 'Computer Networks', difficulty: 'Medium' as const, timeLimit: 60,
+    id: 'local-p-006', topic: 'Computer Networks', difficulty: 'Medium', timeLimit: 60,
     text: 'In TCP, the purpose of the 3-way handshake is to:',
     options: ['Encrypt the data before transmission', 'Establish a reliable connection by synchronizing sequence numbers', 'Determine the maximum segment size', 'Authenticate the client and server'],
     correct: 1,
-    explanation: 'The TCP 3-way handshake (SYN → SYN-ACK → ACK) establishes a reliable, full-duplex connection by synchronizing initial sequence numbers (ISNs) between client and server.',
+    explanation: 'The TCP 3-way handshake establishes a reliable, full-duplex connection by synchronizing ISNs.',
+    hint: 'The key word is "synchronize" — both sides need to agree on starting sequence numbers.',
   },
   {
-    id: 'pq-007', topic: 'Discrete Mathematics', difficulty: 'Medium' as const, timeLimit: 60,
+    id: 'local-p-007', topic: 'Discrete Mathematics', difficulty: 'Medium', timeLimit: 60,
     text: 'How many edges does a complete graph Kₙ have?',
     options: ['n(n-1)', 'n(n-1)/2', 'n²', 'n(n+1)/2'],
     correct: 1,
-    explanation: 'A complete graph Kₙ has n(n-1)/2 edges. Each of the n vertices connects to every other vertex, giving n(n-1) directed pairs. Since each undirected edge is counted twice, we divide by 2.',
+    explanation: 'A complete graph Kₙ has n(n-1)/2 edges.',
+    hint: 'Think of it as choosing 2 vertices from n to form an edge — this is C(n, 2).',
   },
   {
-    id: 'pq-008', topic: 'Compiler Design', difficulty: 'Hard' as const, timeLimit: 75,
-    text: 'Which parsing technique is used by most modern compilers for its efficiency and ability to handle most programming language grammars?',
+    id: 'local-p-008', topic: 'Compiler Design', difficulty: 'Hard', timeLimit: 75,
+    text: 'Which parsing technique is used by most modern compilers?',
     options: ['LL(1) top-down parsing', 'Recursive descent with backtracking', 'LALR(1) bottom-up parsing', 'Earley parsing'],
     correct: 2,
-    explanation: 'LALR(1) (Look-Ahead LR with 1 token of lookahead) is the parsing technique used by most compiler generators like yacc/bison. It handles a large class of grammars efficiently in O(n) time.',
+    explanation: 'LALR(1) is used by most compiler generators like yacc/bison.',
+    hint: 'Think about which parser generator tools (yacc, bison) are most commonly used in practice.',
   },
   {
-    id: 'pq-009', topic: 'Software Engineering', difficulty: 'Easy' as const, timeLimit: 45,
+    id: 'local-p-009', topic: 'Software Engineering', difficulty: 'Easy', timeLimit: 45,
     text: 'In the context of software testing, which technique tests the software without knowledge of its internal structure?',
     options: ['White-box testing', 'Grey-box testing', 'Black-box testing', 'Structural testing'],
     correct: 2,
-    explanation: "Black-box testing (also called functional testing) tests software from the user's perspective without knowledge of internal code structure.",
+    explanation: 'Black-box testing tests software from the user\'s perspective without knowledge of internal code structure.',
+    hint: 'Think about what "black box" means — you cannot see inside it.',
   },
   {
-    id: 'pq-010', topic: 'Computer Organisation', difficulty: 'Hard' as const, timeLimit: 75,
+    id: 'local-p-010', topic: 'Computer Organisation', difficulty: 'Hard', timeLimit: 75,
     text: 'Which addressing mode uses the content of a register as the memory address of the operand?',
     options: ['Immediate addressing', 'Direct addressing', 'Register indirect addressing', 'Indexed addressing'],
     correct: 2,
-    explanation: 'Register indirect addressing uses the value stored in a register as the memory address where the actual operand is located. The register holds a pointer to the data, not the data itself.',
+    explanation: 'Register indirect addressing uses the value stored in a register as the memory address.',
+    hint: 'The word "indirect" is the key — the register holds the address of the data, not the data itself.',
   },
   {
-    id: 'pq-011', topic: 'Programming Languages', difficulty: 'Medium' as const, timeLimit: 60,
+    id: 'local-p-011', topic: 'Programming Languages', difficulty: 'Medium', timeLimit: 60,
     text: 'Which of the following is a characteristic of a purely functional programming language?',
     options: ['Mutable state is allowed', 'Functions have side effects', 'Referential transparency is guaranteed', 'Loops are the primary control structure'],
     correct: 2,
-    explanation: 'Referential transparency means that a function call can be replaced by its return value without changing program behavior. This is a core property of purely functional languages like Haskell.',
+    explanation: 'Referential transparency means that a function call can be replaced by its return value without changing program behavior.',
+    hint: 'In a purely functional language, the same input always produces the same output with no observable side effects.',
   },
   {
-    id: 'pq-012', topic: 'Artificial Intelligence', difficulty: 'Medium' as const, timeLimit: 60,
+    id: 'local-p-012', topic: 'Artificial Intelligence', difficulty: 'Medium', timeLimit: 60,
     text: 'In the A* search algorithm, which heuristic property guarantees that the algorithm will always find the optimal path?',
     options: ['Consistency (monotonicity)', 'Admissibility (never overestimates)', 'Completeness', 'Optimality'],
     correct: 1,
-    explanation: 'An admissible heuristic never overestimates the true cost to reach the goal. This property guarantees that A* will always find the optimal (shortest) path when one exists.',
+    explanation: 'An admissible heuristic never overestimates the true cost to reach the goal.',
+    hint: 'Think about what happens if the heuristic overestimates — it might cause A* to skip the true optimal path.',
   },
 ];
 
-function getFilteredQuestions(config: PracticeSessionState['config']) {
-  let pool = [...QUESTION_BANK];
-  if (config.selectedTopics.length > 0) {
-    const topicNames = config.selectedTopics.map((id) => {
-      const map: Record<string, string> = {
-        'topic-os': 'Operating Systems', 'topic-dbms': 'DBMS', 'topic-algo': 'Algorithms',
-        'topic-ds': 'Data Structures', 'topic-cn': 'Computer Networks', 'topic-toc': 'Theory of Computation',
-        'topic-co': 'Computer Organisation', 'topic-dm': 'Discrete Mathematics', 'topic-pl': 'Programming Languages',
-        'topic-cd': 'Compiler Design', 'topic-se': 'Software Engineering', 'topic-ai': 'Artificial Intelligence',
-      };
-      return map[id] || '';
-    });
-    pool = pool.filter((q) => topicNames.includes(q.topic));
+function getLocalPracticeFallback(
+  topics: string[],
+  difficulty: 'Easy' | 'Medium' | 'Hard' | 'Mixed',
+  usedIds: string[]
+): FallbackQuestion {
+  let pool = LOCAL_PRACTICE_BANK.filter((q) => !usedIds.includes(q.id));
+  if (topics.length > 0) {
+    const topicFiltered = pool.filter((q) => topics.includes(q.topic));
+    if (topicFiltered.length > 0) pool = topicFiltered;
   }
-  if (config.difficulty !== 'Mixed') {
-    pool = pool.filter((q) => q.difficulty === config.difficulty);
+  if (difficulty !== 'Mixed') {
+    const diffFiltered = pool.filter((q) => q.difficulty === difficulty);
+    if (diffFiltered.length > 0) pool = diffFiltered;
   }
-  if (pool.length === 0) pool = [...QUESTION_BANK];
-  return pool;
+  if (pool.length === 0) pool = LOCAL_PRACTICE_BANK;
+  return pool[Math.floor(Math.random() * pool.length)];
 }
 
 interface PracticeQuestionPhaseProps {
@@ -152,7 +173,10 @@ export default function PracticeQuestionPhase({ session, feedback, onSubmit, onN
   const [showHint, setShowHint] = useState(false);
   const [hintUsed, setHintUsed] = useState(false);
   const [hintText, setHintText] = useState('');
+  const [question, setQuestion] = useState<FallbackQuestion | null>(null);
+  const [loading, setLoading] = useState(true);
   const hasSubmitted = useRef(false);
+  const usedIdsRef = useRef<string[]>([]);
 
   const { response: aiResponse, isLoading: hintLoading, error: hintError, sendMessage } = useChat(
     'GEMINI',
@@ -170,8 +194,11 @@ export default function PracticeQuestionPhase({ session, feedback, onSubmit, onN
     }
   }, [aiResponse, hintLoading]);
 
-  // Reset state when question changes
+  // Load question from Supabase practice_questions table; fall back to local bank
   useEffect(() => {
+    if (session.phase === 'feedback') return;
+    let cancelled = false;
+    setLoading(true);
     setSelectedOption(null);
     setTimerStopped(false);
     setTimeUsed(0);
@@ -179,40 +206,74 @@ export default function PracticeQuestionPhase({ session, feedback, onSubmit, onN
     setHintUsed(false);
     setHintText('');
     hasSubmitted.current = false;
-  }, [session.currentQuestion]);
 
-  const filteredPool = getFilteredQuestions(session.config);
-  const questionIndex = (session.currentQuestion - 1) % filteredPool.length;
-  const question = filteredPool[questionIndex];
+    const load = async () => {
+      const topicNames = session.config.selectedTopics
+        .map((id) => TOPIC_MAP[id] || id)
+        .filter(Boolean);
+
+      let loaded: FallbackQuestion | null = null;
+      try {
+        const timeoutPromise = new Promise<null>((resolve) => setTimeout(() => resolve(null), 4000));
+        loaded = await Promise.race([
+          fetchPracticeFallbackQuestion(topicNames, session.config.difficulty, usedIdsRef.current),
+          timeoutPromise,
+        ]);
+      } catch {
+        loaded = null;
+      }
+
+      if (!loaded) {
+        loaded = getLocalPracticeFallback(topicNames, session.config.difficulty, usedIdsRef.current);
+      }
+
+      if (!cancelled) {
+        usedIdsRef.current = [...usedIdsRef.current, loaded.id];
+        setQuestion(loaded);
+        setLoading(false);
+      }
+    };
+
+    load();
+    return () => { cancelled = true; };
+  }, [session.currentQuestion, session.phase, session.config.selectedTopics, session.config.difficulty]);
 
   const handleOptionSelect = (optionIndex: number) => {
-    if (timerStopped || hasSubmitted.current || session.phase === 'feedback') return;
+    if (timerStopped || hasSubmitted.current || session.phase === 'feedback' || !question) return;
     setSelectedOption(optionIndex);
     setTimerStopped(true);
     hasSubmitted.current = true;
     const isCorrect = optionIndex === question.correct;
     setTimeout(() => {
-      onSubmit(optionIndex, question.correct, isCorrect, question.text, question.options, question.explanation, question.topic, question.difficulty, timeUsed, hintUsed);
+      onSubmit(optionIndex, question.correct, isCorrect, question.text, question.options as string[], question.explanation, question.topic, question.difficulty, timeUsed, hintUsed);
     }, 500);
   };
 
   const handleTimeout = useCallback(() => {
-    if (hasSubmitted.current) return;
+    if (hasSubmitted.current || !question) return;
     hasSubmitted.current = true;
     setTimerStopped(true);
     setTimeout(() => {
-      onSubmit(null, question.correct, 'timeout', question.text, question.options, question.explanation, question.topic, question.difficulty, question.timeLimit, hintUsed);
+      onSubmit(null, question.correct, 'timeout', question.text, question.options as string[], question.explanation, question.topic, question.difficulty, question.timeLimit, hintUsed);
     }, 400);
   }, [question, hintUsed, onSubmit]);
 
   const handleTick = useCallback((remaining: number) => {
-    setTimeUsed(question.timeLimit - remaining);
-  }, [question.timeLimit]);
+    if (question) setTimeUsed(question.timeLimit - remaining);
+  }, [question]);
 
   const handleRequestHint = () => {
-    if (hintLoading || hintText) return;
+    if (hintLoading || !question) return;
     setShowHint(true);
     setHintUsed(true);
+
+    // If the question has a stored hint, use it directly (no AI call needed)
+    if (question.hint) {
+      setHintText(question.hint);
+      return;
+    }
+
+    // Otherwise fall back to AI-generated hint
     sendMessage([
       {
         role: 'system',
@@ -225,7 +286,17 @@ export default function PracticeQuestionPhase({ session, feedback, onSubmit, onN
     ], { temperature: 0.5, max_tokens: 150 });
   };
 
-  const difficultyVariant = question.difficulty === 'Easy' ? 'success' : question.difficulty === 'Medium' ? 'warning' : 'danger';
+  // Loading state
+  if ((loading || !question) && session.phase !== 'feedback') {
+    return (
+      <div className="max-w-3xl mx-auto flex items-center justify-center py-24">
+        <Loader2 size={32} className="animate-spin text-primary" />
+        <span className="ml-3 text-muted-foreground text-sm">Loading question…</span>
+      </div>
+    );
+  }
+
+  const difficultyVariant = (question?.difficulty ?? 'Medium') === 'Easy' ? 'success' : (question?.difficulty ?? 'Medium') === 'Medium' ? 'warning' : 'danger';
   const isLastQuestion = session.currentQuestion >= session.config.questionCount;
 
   // Feedback view
@@ -233,6 +304,7 @@ export default function PracticeQuestionPhase({ session, feedback, onSubmit, onN
     const isCorrect = feedback.correct === true;
     const isTimeout = feedback.correct === 'timeout';
     const optionLabels = ['A', 'B', 'C', 'D'];
+    const fbDiffVariant = feedback.difficulty === 'Easy' ? 'success' : feedback.difficulty === 'Medium' ? 'warning' : 'danger';
 
     return (
       <div className="max-w-3xl mx-auto fade-in-up">
@@ -252,7 +324,7 @@ export default function PracticeQuestionPhase({ session, feedback, onSubmit, onN
               </p>
             </div>
           </div>
-          <Badge variant={difficultyVariant} size="sm">{feedback.difficulty}</Badge>
+          <Badge variant={fbDiffVariant} size="sm">{feedback.difficulty}</Badge>
         </div>
 
         {/* Question recap */}
@@ -299,6 +371,8 @@ export default function PracticeQuestionPhase({ session, feedback, onSubmit, onN
       </div>
     );
   }
+
+  if (!question) return null;
 
   // Question view
   return (
@@ -352,7 +426,7 @@ export default function PracticeQuestionPhase({ session, feedback, onSubmit, onN
         })}
       </div>
 
-      {/* AI Hint Section */}
+      {/* Hint Section */}
       <div className="card-elevated p-4">
         {!showHint ? (
           <button
@@ -365,7 +439,7 @@ export default function PracticeQuestionPhase({ session, feedback, onSubmit, onN
             </div>
             <div>
               <p className="text-sm font-semibold text-foreground">Need a hint?</p>
-              <p className="text-xs text-muted-foreground">AI-powered hint — won't reveal the answer</p>
+              <p className="text-xs text-muted-foreground">Guided hint — won&apos;t reveal the answer</p>
             </div>
             <span className="ml-auto text-xs text-accent font-semibold">Show Hint →</span>
           </button>
@@ -375,15 +449,15 @@ export default function PracticeQuestionPhase({ session, feedback, onSubmit, onN
               <div className="w-7 h-7 rounded-lg bg-accent/15 flex items-center justify-center flex-shrink-0">
                 <Lightbulb size={14} className="text-accent" />
               </div>
-              <p className="text-xs font-bold text-accent uppercase tracking-widest">AI Hint</p>
+              <p className="text-xs font-bold text-accent uppercase tracking-widest">Hint</p>
             </div>
             {hintLoading ? (
               <div className="flex items-center gap-2 text-sm text-muted-foreground">
                 <Loader2 size={14} className="animate-spin" />
-                Generating hint...
+                Loading hint...
               </div>
             ) : (
-              <p className="text-sm text-foreground leading-relaxed">{hintText || 'Think about the core concept this question is testing. Consider what each option implies about the underlying theory.'}</p>
+              <p className="text-sm text-foreground leading-relaxed">{hintText || 'Think about the core concept this question is testing.'}</p>
             )}
           </div>
         )}

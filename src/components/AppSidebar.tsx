@@ -17,6 +17,9 @@ import {
   Flame,
   Star,
   LogOut,
+  Info,
+  Mail,
+  Shield,
 } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import Icon from '@/components/ui/AppIcon';
@@ -76,6 +79,9 @@ const navItems = [
 const bottomItems = [
   { key: 'nav-profile', href: '/profile', icon: User, label: 'Profile' },
   { key: 'nav-help', href: '/help', icon: HelpCircle, label: 'Help Center' },
+  { key: 'nav-about', href: '/about', icon: Info, label: 'About' },
+  { key: 'nav-contact', href: '/contact', icon: Mail, label: 'Contact' },
+  { key: 'nav-privacy', href: '/privacy-policy', icon: Shield, label: 'Privacy Policy' },
 ];
 
 function getRankBadgeVariant(rank: string): 'silver' | 'warning' | 'danger' | 'success' | 'info' {
