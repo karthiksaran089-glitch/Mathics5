@@ -1,5 +1,5 @@
 'use client';
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import AppLogo from '@/components/ui/AppLogo';
@@ -18,6 +18,7 @@ import {
   Star,
   LogOut,
 } from 'lucide-react';
+import { createClient } from '@/lib/supabase/client';
 import Icon from '@/components/ui/AppIcon';
 
 
@@ -27,6 +28,20 @@ interface SidebarProps {
   theme: 'dark' | 'light';
   onThemeToggle: () => void;
 }
+
+interface SidebarUserData {
+  display_name: string;
+  rank: string;
+  lp: number;
+  daily_streak: number;
+}
+
+const DEFAULT_USER: SidebarUserData = {
+  display_name: 'User',
+  rank: 'Silver',
+  lp: 0,
+  daily_streak: 0,
+};
 
 const navItems = [
   {
@@ -63,8 +78,49 @@ const bottomItems = [
   { key: 'nav-help', href: '/help', icon: HelpCircle, label: 'Help Center' },
 ];
 
+function getRankBadgeVariant(rank: string): 'silver' | 'warning' | 'danger' | 'success' | 'info' {
+  switch (rank) {
+    case 'Gold': return 'warning';
+    case 'Silver': return 'silver';
+    case 'Bronze': return 'warning';
+    case 'Grandmaster': return 'danger';
+    case 'Diamond': return 'info';
+    case 'Platinum': return 'info';
+    default: return 'silver';
+  }
+}
+
 export default function AppSidebar({ collapsed, onToggle, theme, onThemeToggle }: SidebarProps) {
   const pathname = usePathname();
+  const [userData, setUserData] = useState<SidebarUserData>(DEFAULT_USER);
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => {
+    setMounted(true);
+    const loadUser = async () => {
+      const supabase = createClient();
+      if (!supabase) return;
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) return;
+      const { data } = await supabase
+        .from('user_profiles')
+        .select('display_name, rank, lp, daily_streak')
+        .eq('id', user.id)
+        .single();
+      if (data) {
+        setUserData({
+          display_name: data.display_name || user.email?.split('@')[0] || 'User',
+          rank: data.rank || 'Silver',
+          lp: data.lp ?? 0,
+          daily_streak: data.daily_streak ?? 0,
+        });
+      }
+    };
+    loadUser();
+  }, []);
+
+  const displayInitial = mounted ? userData.display_name.charAt(0).toUpperCase() : 'U';
+  const rankVariant = getRankBadgeVariant(userData.rank);
 
   return (
     <aside
@@ -96,7 +152,7 @@ export default function AppSidebar({ collapsed, onToggle, theme, onThemeToggle }
         {collapsed ? (
           <div className="relative">
             <div className="w-9 h-9 rounded-full bg-gradient-to-br from-primary to-info flex items-center justify-center text-sm font-bold text-white">
-              A
+              {displayInitial}
             </div>
             <div className="absolute -bottom-1 -right-1 w-4 h-4 rounded-full rank-badge-silver flex items-center justify-center">
               <Star size={8} />
@@ -106,17 +162,21 @@ export default function AppSidebar({ collapsed, onToggle, theme, onThemeToggle }
           <div className="flex items-start gap-3">
             <div className="relative flex-shrink-0">
               <div className="w-11 h-11 rounded-full bg-gradient-to-br from-primary to-info flex items-center justify-center text-base font-bold text-white">
-                A
+                {displayInitial}
               </div>
               <div className="absolute -bottom-1 -right-1 w-5 h-5 rounded-full rank-badge-silver flex items-center justify-center">
                 <Star size={9} />
               </div>
             </div>
             <div className="flex-1 min-w-0">
-              <p className="text-sm font-semibold text-foreground truncate">Arjun Mehta</p>
+              <p className="text-sm font-semibold text-foreground truncate">
+                {mounted ? userData.display_name : '—'}
+              </p>
               <div className="flex items-center gap-1.5 mt-0.5">
-                <Badge variant="silver" size="sm">Silver</Badge>
-                <span className="font-mono-data text-xs text-accent font-semibold">847 LP</span>
+                <Badge variant={rankVariant} size="sm">{mounted ? userData.rank : 'Silver'}</Badge>
+                <span className="font-mono-data text-xs text-accent font-semibold">
+                  {mounted ? `${userData.lp} LP` : '—'}
+                </span>
               </div>
             </div>
           </div>
@@ -126,14 +186,18 @@ export default function AppSidebar({ collapsed, onToggle, theme, onThemeToggle }
         {!collapsed && (
           <div className="mt-3 flex items-center gap-2 px-2.5 py-2 rounded-lg bg-muted">
             <Flame size={16} className="text-accent streak-flame animate-streak-bounce" />
-            <span className="text-xs font-semibold text-foreground">12-day streak</span>
+            <span className="text-xs font-semibold text-foreground">
+              {mounted ? `${userData.daily_streak}-day streak` : '—'}
+            </span>
             <span className="ml-auto text-[10px] text-muted-foreground">🔥 Keep it up!</span>
           </div>
         )}
         {collapsed && (
           <div className="mt-2 flex flex-col items-center gap-0.5">
             <Flame size={14} className="text-accent streak-flame" />
-            <span className="font-mono-data text-[10px] text-accent font-bold">12</span>
+            <span className="font-mono-data text-[10px] text-accent font-bold">
+              {mounted ? userData.daily_streak : '—'}
+            </span>
           </div>
         )}
       </div>

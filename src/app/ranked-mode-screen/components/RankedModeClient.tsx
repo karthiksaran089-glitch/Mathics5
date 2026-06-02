@@ -1,11 +1,12 @@
 'use client';
-import React, { useState } from 'react';
+import React, { useState, useCallback } from 'react';
 import Toast from '@/components/ui/Toast';
 import RankedHeader from './RankedHeader';
 import DraftBanPhase from './DraftBanPhase';
 import QuestionPhase from './QuestionPhase';
 import FeedbackPhase from './FeedbackPhase';
 import SummaryPhase from './SummaryPhase';
+import { createClient } from '@/lib/supabase/client';
 
 export type RankedPhase = 'lobby' | 'question' | 'feedback' | 'summary';
 
@@ -31,6 +32,87 @@ export interface SessionState {
 }
 
 const INITIAL_LP = 847;
+
+// Save completed ranked session to Supabase and update user profile stats
+async function saveRankedSession(session: SessionState) {
+  const supabase = createClient();
+  if (!supabase) return;
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return;
+
+  const results = session.results;
+  const correct = results.filter((r) => r.correct === true).length;
+  const incorrect = results.filter((r) => r.correct === false).length;
+  const timeout = results.filter((r) => r.correct === 'timeout').length;
+  const total = results.length;
+  const accuracy = total > 0 ? Math.round((correct / total) * 100 * 100) / 100 : 0;
+  const avgSpeed = total > 0 ? Math.round((results.reduce((s, r) => s + r.timeUsed, 0) / total) * 100) / 100 : 0;
+  const lpChange = session.currentLP - session.baseLP;
+
+  // Determine rank from LP
+  const getRank = (lp: number) => {
+    if (lp >= 2500) return 'Grandmaster';
+    if (lp >= 2000) return 'Diamond';
+    if (lp >= 1500) return 'Platinum';
+    if (lp >= 1000) return 'Gold';
+    if (lp >= 500) return 'Silver';
+    return 'Bronze';
+  };
+
+  const rankBefore = getRank(session.baseLP);
+  const rankAfter = getRank(session.currentLP);
+
+  // Insert session record
+  await supabase.from('ranked_sessions').insert({
+    user_id: user.id,
+    questions_total: total,
+    questions_correct: correct,
+    questions_incorrect: incorrect,
+    questions_timeout: timeout,
+    accuracy,
+    avg_speed_seconds: avgSpeed,
+    lp_before: session.baseLP,
+    lp_after: session.currentLP,
+    lp_change: lpChange,
+    rank_before: rankBefore,
+    rank_after: rankAfter,
+    topics_played: session.selectedTopics,
+    topics_banned: session.bannedTopics,
+  });
+
+  // Fetch current profile stats
+  const { data: profile } = await supabase
+    .from('user_profiles')
+    .select('total_questions_answered, total_correct, total_incorrect, total_timeout, total_sessions, total_ranked_sessions, avg_answer_speed_seconds, lp, rank')
+    .eq('id', user.id)
+    .single();
+
+  if (profile) {
+    const newTotalQ = (profile.total_questions_answered || 0) + total;
+    const newTotalCorrect = (profile.total_correct || 0) + correct;
+    const newTotalIncorrect = (profile.total_incorrect || 0) + incorrect;
+    const newTotalTimeout = (profile.total_timeout || 0) + timeout;
+    const newOverallAccuracy = newTotalQ > 0 ? Math.round((newTotalCorrect / newTotalQ) * 100 * 100) / 100 : 0;
+    const newAvgSpeed = profile.avg_answer_speed_seconds
+      ? Math.round(((Number(profile.avg_answer_speed_seconds) + avgSpeed) / 2) * 100) / 100
+      : avgSpeed;
+    const newLP = Math.max(0, session.currentLP);
+    const newRank = getRank(newLP);
+
+    await supabase.from('user_profiles').update({
+      lp: newLP,
+      rank: newRank,
+      total_questions_answered: newTotalQ,
+      total_correct: newTotalCorrect,
+      total_incorrect: newTotalIncorrect,
+      total_timeout: newTotalTimeout,
+      overall_accuracy: newOverallAccuracy,
+      avg_answer_speed_seconds: newAvgSpeed,
+      total_sessions: (profile.total_sessions || 0) + 1,
+      total_ranked_sessions: (profile.total_ranked_sessions || 0) + 1,
+    }).eq('id', user.id);
+  }
+}
 
 export default function RankedModeClient() {
   const [session, setSession] = useState<SessionState>({
@@ -118,7 +200,12 @@ export default function RankedModeClient() {
 
   const nextQuestion = () => {
     if (session.currentQuestion >= session.totalQuestions) {
-      setSession((prev) => ({ ...prev, phase: 'summary' }));
+      // Save session before showing summary
+      setSession((prev) => {
+        const finalSession = { ...prev, phase: 'summary' as RankedPhase };
+        saveRankedSession(finalSession);
+        return finalSession;
+      });
     } else {
       setSession((prev) => ({
         ...prev,
@@ -148,7 +235,6 @@ export default function RankedModeClient() {
     <div className="min-h-screen bg-background">
       <RankedHeader session={session} />
 
-      {/* Full-width container with equal px-4 padding, no left offset */}
       <div className="w-full px-4 py-4 lg:max-w-screen-xl lg:mx-auto lg:px-8 lg:py-6">
         {session.phase === 'lobby' && (
           <DraftBanPhase onStart={startMatch} />

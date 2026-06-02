@@ -14,13 +14,20 @@ export default function AppLayout({ children }: AppLayoutProps) {
 
   // Sync theme state with the actual DOM class on mount
   useEffect(() => {
-    const isDark = document.documentElement.classList.contains('dark');
-    setTheme(isDark ? 'dark' : 'light');
+    const saved = localStorage.getItem('theme') as 'dark' | 'light' | null;
+    const initial = saved ?? 'dark';
+    setTheme(initial);
+    if (initial === 'dark') {
+      document.documentElement.classList.add('dark');
+    } else {
+      document.documentElement.classList.remove('dark');
+    }
   }, []);
 
   const handleThemeToggle = () => {
     const newTheme = theme === 'dark' ? 'light' : 'dark';
     setTheme(newTheme);
+    localStorage.setItem('theme', newTheme);
     if (newTheme === 'light') {
       document.documentElement.classList.remove('dark');
     } else {

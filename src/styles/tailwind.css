@@ -2,7 +2,48 @@
 @tailwind components;
 @tailwind utilities;
 
+/* ─── LIGHT MODE (default) ─────────────────────────────────────── */
 :root {
+  --background: #F4F4F8;
+  --foreground: #1A1A2E;
+  --primary: #7C3AED;
+  --primary-foreground: #FFFFFF;
+  --secondary: #E8E8F0;
+  --secondary-foreground: #4A4A6A;
+  --accent: #D97706;
+  --accent-foreground: #FFFFFF;
+  --muted: #EAEAF2;
+  --muted-foreground: #6B6B8A;
+  --card: #FFFFFF;
+  --card-foreground: #1A1A2E;
+  --border: #D4D4E8;
+  --input: #EAEAF2;
+  --ring: #7C3AED;
+  --radius: 12px;
+  --font-sans: var(--font-manrope), 'Manrope', sans-serif;
+  --font-mono: var(--font-ibm-plex-mono), 'IBM Plex Mono', monospace;
+
+  /* Rank tier colors */
+  --rank-bronze: #CD7F32;
+  --rank-silver: #A8B8C8;
+  --rank-gold: #F59E0B;
+  --rank-platinum: #06B6D4;
+  --rank-diamond: #818CF8;
+  --rank-grandmaster: #EC4899;
+
+  /* Semantic */
+  --success: #059669;
+  --success-muted: #D1FAE5;
+  --danger: #DC2626;
+  --danger-muted: #FEE2E2;
+  --warning: #D97706;
+  --warning-muted: #FEF3C7;
+  --info: #0891B2;
+  --info-muted: #CFFAFE;
+}
+
+/* ─── DARK MODE ─────────────────────────────────────────────────── */
+.dark {
   --background: #0F0F1A;
   --foreground: #E8E8F0;
   --primary: #7C3AED;
@@ -18,17 +59,6 @@
   --border: #2A2A45;
   --input: #1E1E32;
   --ring: #7C3AED;
-  --radius: 12px;
-  --font-sans: var(--font-manrope), 'Manrope', sans-serif;
-  --font-mono: var(--font-ibm-plex-mono), 'IBM Plex Mono', monospace;
-
-  /* Rank tier colors */
-  --rank-bronze: #CD7F32;
-  --rank-silver: #A8B8C8;
-  --rank-gold: #F59E0B;
-  --rank-platinum: #06B6D4;
-  --rank-diamond: #818CF8;
-  --rank-grandmaster: #EC4899;
 
   /* Semantic */
   --success: #10B981;

@@ -1,22 +1,11 @@
 'use client';
 import React, { useState, useMemo, useEffect } from 'react';
-import { TrendingUp, TrendingDown, Target, Zap, Flame, Trophy, Brain, Clock, BarChart3, Calendar, ChevronUp, ChevronDown, Minus, Star, BookOpen, Activity } from 'lucide-react';
+import { TrendingUp, Target, Zap, Flame, Trophy, Brain, Clock, BarChart3, Calendar, ChevronUp, ChevronDown, Minus, Star, BookOpen, Activity, ArrowRight, AlertTriangle, Lightbulb, Crosshair } from 'lucide-react';
 import { AreaChart, Area, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 import Badge from '@/components/ui/Badge';
+import { createClient } from '@/lib/supabase/client';
 
-// ─── Static Data ──────────────────────────────────────────────────────────────
-
-const LP_TREND_DATA = [
-  { day: 'Mon', lp: 620 }, { day: 'Tue', lp: 655 }, { day: 'Wed', lp: 640 },
-  { day: 'Thu', lp: 710 }, { day: 'Fri', lp: 695 }, { day: 'Sat', lp: 780 },
-  { day: 'Sun', lp: 847 },
-];
-
-const SPEED_BY_SESSION = [
-  { session: 'S1', avg: 38 }, { session: 'S2', avg: 42 }, { session: 'S3', avg: 35 },
-  { session: 'S4', avg: 29 }, { session: 'S5', avg: 33 }, { session: 'S6', avg: 27 },
-  { session: 'S7', avg: 31 },
-];
+// ─── Static Fallback Data ─────────────────────────────────────────────────────
 
 const TOPIC_MASTERY = [
   { topic: 'Algorithms', mastery: 82, questions: 48 },
@@ -29,24 +18,6 @@ const TOPIC_MASTERY = [
   { topic: 'Discrete Mathematics', mastery: 71, questions: 25 },
 ];
 
-const SESSION_HISTORY = [
-  { id: 'sh-1', date: '2026-06-01', mode: 'Ranked', questions: 10, correct: 8, accuracy: 80, avgSpeed: 31, lpChange: +42 },
-  { id: 'sh-2', date: '2026-05-31', mode: 'Practice', questions: 15, correct: 11, accuracy: 73, avgSpeed: 38, lpChange: 0 },
-  { id: 'sh-3', date: '2026-05-30', mode: 'Ranked', questions: 10, correct: 6, accuracy: 60, avgSpeed: 44, lpChange: -18 },
-  { id: 'sh-4', date: '2026-05-29', mode: 'Practice', questions: 20, correct: 16, accuracy: 80, avgSpeed: 29, lpChange: 0 },
-  { id: 'sh-5', date: '2026-05-28', mode: 'Ranked', questions: 10, correct: 9, accuracy: 90, avgSpeed: 27, lpChange: +55 },
-  { id: 'sh-6', date: '2026-05-27', mode: 'Practice', questions: 10, correct: 7, accuracy: 70, avgSpeed: 35, lpChange: 0 },
-  { id: 'sh-7', date: '2026-05-26', mode: 'Ranked', questions: 10, correct: 7, accuracy: 70, avgSpeed: 41, lpChange: +21 },
-];
-
-const AI_INSIGHTS = [
-  { id: 'ai-1', type: 'strength', icon: '🔥', text: 'Your Algorithms accuracy jumped 12% this week — keep up the momentum!' },
-  { id: 'ai-2', type: 'weakness', icon: '⚠️', text: "Theory of Computation needs attention. You\'re timing out on 40% of TOC questions." },
-  { id: 'ai-3', type: 'tip', icon: '💡', text: 'Your fastest answers come in the first 10 minutes of a session. Consider shorter, focused sessions.' },
-  { id: 'ai-4', type: 'goal', icon: '🎯', text: "You're 153 LP away from Gold rank. At your current pace, you'll reach it in ~4 days." },
-];
-
-// Deterministic activity data — counts seeded by index to avoid Math.random() on SSR
 const STATIC_ACTIVITY_COUNTS = [
   3, 1, 2, 0, 4, 2, 1,
   0, 3, 2, 1, 4, 0, 2,
@@ -57,7 +28,6 @@ const STATIC_ACTIVITY_COUNTS = [
 
 function generateActivityData(): { date: string; count: number }[] {
   const data: { date: string; count: number }[] = [];
-  // Use a fixed reference date to avoid SSR/client mismatch
   const baseDate = new Date('2026-06-02T00:00:00.000Z');
   for (let i = 34; i >= 0; i--) {
     const d = new Date(baseDate);
@@ -81,6 +51,37 @@ const RANK_TIERS = [
 
 function getRankForLP(lp: number) {
   return RANK_TIERS.find((r) => lp >= r.min && lp <= r.max) || RANK_TIERS[0];
+}
+
+// ─── Types ────────────────────────────────────────────────────────────────────
+
+interface UserProfile {
+  lp: number;
+  rank: string;
+  overall_accuracy: number;
+  avg_answer_speed_seconds: number;
+  daily_streak: number;
+  longest_streak: number;
+  total_sessions: number;
+  total_ranked_sessions: number;
+  total_practice_sessions: number;
+  total_questions_answered: number;
+  total_correct: number;
+}
+
+interface RankedSession {
+  id: string;
+  session_date: string;
+  questions_total: number;
+  questions_correct: number;
+  accuracy: number;
+  avg_speed_seconds: number;
+  lp_change: number;
+  lp_before: number;
+  lp_after: number;
+  rank_before: string;
+  rank_after: string;
+  topics_played: string[];
 }
 
 // ─── Custom Tooltip ───────────────────────────────────────────────────────────
@@ -108,17 +109,167 @@ function ActivityCell({ count }: { count: number }) {
   return <div className={`w-4 h-4 rounded-sm ${bg} transition-colors`} title={`${count} session${count !== 1 ? 's' : ''}`} />;
 }
 
+// ─── Suggested Next Steps ─────────────────────────────────────────────────────
+
+interface SuggestedStep {
+  id: string;
+  icon: React.ElementType;
+  iconColor: string;
+  bgColor: string;
+  borderColor: string;
+  title: string;
+  description: string;
+  href: string;
+  cta: string;
+}
+
+function SuggestedNextSteps({ profile, sessions }: { profile: UserProfile | null; sessions: RankedSession[] }) {
+  const steps: SuggestedStep[] = useMemo(() => {
+    const list: SuggestedStep[] = [];
+
+    // Weak topic suggestion
+    const weakTopics = TOPIC_MASTERY.filter((t) => t.mastery < 55);
+    if (weakTopics.length > 0) {
+      list.push({
+        id: 'sug-practice',
+        icon: AlertTriangle,
+        iconColor: 'text-warning',
+        bgColor: 'bg-warning/10',
+        borderColor: 'border-warning/20',
+        title: `Practice ${weakTopics[0].topic}`,
+        description: `Your mastery in ${weakTopics[0].topic} is ${weakTopics[0].mastery}%. A focused practice session will boost your score.`,
+        href: '/practice',
+        cta: 'Start Practice',
+      });
+    }
+
+    // LP-based rank push
+    if (profile) {
+      const rank = getRankForLP(profile.lp);
+      const nextRank = RANK_TIERS[RANK_TIERS.indexOf(rank) + 1];
+      if (nextRank) {
+        const lpNeeded = nextRank.min - profile.lp;
+        list.push({
+          id: 'sug-ranked',
+          icon: Trophy,
+          iconColor: 'text-primary',
+          bgColor: 'bg-primary/10',
+          borderColor: 'border-primary/20',
+          title: `Push to ${nextRank.name}`,
+          description: `You need ${lpNeeded} more LP to reach ${nextRank.name}. Play a ranked match to close the gap!`,
+          href: '/ranked-mode-screen',
+          cta: 'Play Ranked',
+        });
+      }
+    }
+
+    // Streak suggestion
+    if (profile && profile.daily_streak < 3) {
+      list.push({
+        id: 'sug-streak',
+        icon: Flame,
+        iconColor: 'text-accent',
+        bgColor: 'bg-accent/10',
+        borderColor: 'border-accent/20',
+        title: 'Build Your Streak',
+        description: `Your current streak is ${profile?.daily_streak ?? 0} days. Play today to keep it going and unlock streak bonuses.`,
+        href: '/practice',
+        cta: 'Play Now',
+      });
+    }
+
+    // Analytics review
+    list.push({
+      id: 'sug-analytics',
+      icon: Lightbulb,
+      iconColor: 'text-info',
+      bgColor: 'bg-info/10',
+      borderColor: 'border-info/20',
+      title: 'Review Your Weak Topics',
+      description: 'Check Topic Mastery above and focus your next session on topics below 60% mastery for maximum GATE score improvement.',
+      href: '/analytics',
+      cta: 'View Analytics',
+    });
+
+    return list.slice(0, 3);
+  }, [profile, sessions]);
+
+  return (
+    <div className="card-elevated p-5">
+      <div className="flex items-center gap-2 mb-4">
+        <Crosshair size={15} className="text-primary" />
+        <h2 className="text-sm font-semibold text-foreground">Suggested Next Steps</h2>
+      </div>
+      <div className="flex flex-col gap-3">
+        {steps.map((step) => {
+          const StepIcon = step.icon;
+          return (
+            <a
+              key={step.id}
+              href={step.href}
+              className={`flex items-start gap-3 p-3 rounded-xl border ${step.bgColor} ${step.borderColor} hover:opacity-90 transition-opacity group`}
+            >
+              <div className={`w-8 h-8 rounded-lg bg-white/10 flex items-center justify-center flex-shrink-0 mt-0.5`}>
+                <StepIcon size={15} className={step.iconColor} />
+              </div>
+              <div className="flex-1 min-w-0">
+                <p className="text-sm font-semibold text-foreground">{step.title}</p>
+                <p className="text-xs text-muted-foreground leading-relaxed mt-0.5">{step.description}</p>
+              </div>
+              <div className="flex items-center gap-1 flex-shrink-0 mt-1">
+                <span className={`text-xs font-semibold ${step.iconColor}`}>{step.cta}</span>
+                <ArrowRight size={12} className={`${step.iconColor} group-hover:translate-x-0.5 transition-transform`} />
+              </div>
+            </a>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 // ─── Main Component ───────────────────────────────────────────────────────────
 
 export default function AnalyticsScreen() {
   const [sessionFilter, setSessionFilter] = useState<'All' | 'Ranked' | 'Practice'>('All');
   const [mounted, setMounted] = useState(false);
+  const [profile, setProfile] = useState<UserProfile | null>(null);
+  const [rankedSessions, setRankedSessions] = useState<RankedSession[]>([]);
+  const [loadingProfile, setLoadingProfile] = useState(true);
 
   useEffect(() => {
     setMounted(true);
+    const loadData = async () => {
+      const supabase = createClient();
+      if (!supabase) { setLoadingProfile(false); return; }
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) { setLoadingProfile(false); return; }
+
+      // Load profile
+      const { data: profileData } = await supabase
+        .from('user_profiles')
+        .select('lp, rank, overall_accuracy, avg_answer_speed_seconds, daily_streak, longest_streak, total_sessions, total_ranked_sessions, total_practice_sessions, total_questions_answered, total_correct')
+        .eq('id', user.id)
+        .single();
+
+      if (profileData) setProfile(profileData);
+
+      // Load ranked sessions (last 20)
+      const { data: sessionsData } = await supabase
+        .from('ranked_sessions')
+        .select('id, session_date, questions_total, questions_correct, accuracy, avg_speed_seconds, lp_change, lp_before, lp_after, rank_before, rank_after, topics_played')
+        .eq('user_id', user.id)
+        .order('session_date', { ascending: false })
+        .limit(20);
+
+      if (sessionsData) setRankedSessions(sessionsData);
+      setLoadingProfile(false);
+    };
+    loadData();
   }, []);
 
-  const totalLP = 847;
+  // Derive stats from real profile or use defaults
+  const totalLP = profile?.lp ?? 847;
   const rank = getRankForLP(totalLP);
   const nextRank = RANK_TIERS[RANK_TIERS.indexOf(rank) + 1];
   const lpToNext = nextRank ? nextRank.min - totalLP : 0;
@@ -126,19 +277,114 @@ export default function AnalyticsScreen() {
     ? Math.round(((totalLP - rank.min) / (nextRank.min - rank.min)) * 100)
     : 100;
 
-  const overallAccuracy = 74;
-  const avgAnswerSpeed = 33;
-  const dailyStreak = 12;
+  const overallAccuracy = profile ? Math.round(Number(profile.overall_accuracy) * 10) / 10 : 74;
+  const avgAnswerSpeed = profile ? Math.round(Number(profile.avg_answer_speed_seconds)) : 33;
+  const dailyStreak = profile?.daily_streak ?? 12;
+  const longestStreak = profile?.longest_streak ?? 18;
+
+  // Build LP trend from ranked sessions (last 7)
+  const lpTrendData = useMemo(() => {
+    if (rankedSessions.length === 0) {
+      return [
+        { day: 'Mon', lp: 620 }, { day: 'Tue', lp: 655 }, { day: 'Wed', lp: 640 },
+        { day: 'Thu', lp: 710 }, { day: 'Fri', lp: 695 }, { day: 'Sat', lp: 780 },
+        { day: 'Sun', lp: totalLP },
+      ];
+    }
+    const last7 = [...rankedSessions].reverse().slice(-7);
+    return last7.map((s, i) => ({
+      day: new Date(s.session_date).toLocaleDateString('en-US', { weekday: 'short' }),
+      lp: s.lp_after,
+    }));
+  }, [rankedSessions, totalLP]);
+
+  // Build speed chart from ranked sessions
+  const speedData = useMemo(() => {
+    if (rankedSessions.length === 0) {
+      return [
+        { session: 'S1', avg: 38 }, { session: 'S2', avg: 42 }, { session: 'S3', avg: 35 },
+        { session: 'S4', avg: 29 }, { session: 'S5', avg: 33 }, { session: 'S6', avg: 27 },
+        { session: 'S7', avg: 31 },
+      ];
+    }
+    return [...rankedSessions].reverse().slice(-7).map((s, i) => ({
+      session: `S${i + 1}`,
+      avg: Math.round(Number(s.avg_speed_seconds)),
+    }));
+  }, [rankedSessions]);
+
+  // Session history rows — combine ranked sessions with practice placeholder
+  const sessionHistoryRows = useMemo(() => {
+    const ranked = rankedSessions.map((s) => ({
+      id: s.id,
+      date: s.session_date.slice(0, 10),
+      mode: 'Ranked' as const,
+      questions: s.questions_total,
+      correct: s.questions_correct,
+      accuracy: Math.round(Number(s.accuracy)),
+      avgSpeed: Math.round(Number(s.avg_speed_seconds)),
+      lpChange: s.lp_change,
+      rankBefore: s.rank_before,
+      rankAfter: s.rank_after,
+      topics: s.topics_played,
+    }));
+
+    // If no real data, show static fallback
+    if (ranked.length === 0) {
+      return [
+        { id: 'sh-1', date: '2026-06-01', mode: 'Ranked' as const, questions: 10, correct: 8, accuracy: 80, avgSpeed: 31, lpChange: 42, rankBefore: 'Silver', rankAfter: 'Silver', topics: [] },
+        { id: 'sh-2', date: '2026-05-31', mode: 'Practice' as const, questions: 15, correct: 11, accuracy: 73, avgSpeed: 38, lpChange: 0, rankBefore: 'Silver', rankAfter: 'Silver', topics: [] },
+        { id: 'sh-3', date: '2026-05-30', mode: 'Ranked' as const, questions: 10, correct: 6, accuracy: 60, avgSpeed: 44, lpChange: -18, rankBefore: 'Silver', rankAfter: 'Silver', topics: [] },
+        { id: 'sh-4', date: '2026-05-29', mode: 'Practice' as const, questions: 20, correct: 16, accuracy: 80, avgSpeed: 29, lpChange: 0, rankBefore: 'Silver', rankAfter: 'Silver', topics: [] },
+        { id: 'sh-5', date: '2026-05-28', mode: 'Ranked' as const, questions: 10, correct: 9, accuracy: 90, avgSpeed: 27, lpChange: 55, rankBefore: 'Silver', rankAfter: 'Silver', topics: [] },
+      ];
+    }
+    return ranked;
+  }, [rankedSessions]);
 
   const filteredSessions = useMemo(() =>
-    sessionFilter === 'All' ? SESSION_HISTORY : SESSION_HISTORY.filter((s) => s.mode === sessionFilter),
-    [sessionFilter]
+    sessionFilter === 'All' ? sessionHistoryRows : sessionHistoryRows.filter((s) => s.mode === sessionFilter),
+    [sessionFilter, sessionHistoryRows]
   );
+
+  // Compute session stats for high-fidelity progress
+  const sessionStats = useMemo(() => {
+    const ranked = sessionHistoryRows.filter((s) => s.mode === 'Ranked');
+    const wins = ranked.filter((s) => s.lpChange > 0).length;
+    const losses = ranked.filter((s) => s.lpChange < 0).length;
+    const winRate = ranked.length > 0 ? Math.round((wins / ranked.length) * 100) : 0;
+    const totalLPGained = ranked.reduce((sum, s) => sum + (s.lpChange > 0 ? s.lpChange : 0), 0);
+    const totalLPLost = ranked.reduce((sum, s) => sum + (s.lpChange < 0 ? Math.abs(s.lpChange) : 0), 0);
+    const bestAccuracy = ranked.length > 0 ? Math.max(...ranked.map((s) => s.accuracy)) : 0;
+    const avgAccuracy = ranked.length > 0 ? Math.round(ranked.reduce((s, r) => s + r.accuracy, 0) / ranked.length) : 0;
+    return { wins, losses, winRate, totalLPGained, totalLPLost, bestAccuracy, avgAccuracy, totalRanked: ranked.length };
+  }, [sessionHistoryRows]);
 
   const activityWeeks: { date: string; count: number }[][] = [];
   for (let i = 0; i < ACTIVITY_DATA.length; i += 7) {
     activityWeeks.push(ACTIVITY_DATA.slice(i, i + 7));
   }
+
+  const AI_INSIGHTS = useMemo(() => {
+    const insights = [];
+    const weakTopics = TOPIC_MASTERY.filter((t) => t.mastery < 55);
+    const strongTopics = TOPIC_MASTERY.filter((t) => t.mastery >= 75);
+
+    if (strongTopics.length > 0) {
+      insights.push({ id: 'ai-1', type: 'strength', icon: '🔥', text: `Your ${strongTopics[0].topic} mastery is at ${strongTopics[0].mastery}% — keep up the momentum!` });
+    }
+    if (weakTopics.length > 0) {
+      insights.push({ id: 'ai-2', type: 'weakness', icon: '⚠️', text: `${weakTopics[0].topic} needs attention. Focus your next practice session here.` });
+    }
+    insights.push({ id: 'ai-3', type: 'tip', icon: '💡', text: 'Your fastest answers come in the first 10 minutes of a session. Consider shorter, focused sessions.' });
+    if (profile) {
+      const nextR = RANK_TIERS[RANK_TIERS.indexOf(getRankForLP(profile.lp)) + 1];
+      if (nextR) {
+        insights.push({ id: 'ai-4', type: 'goal', icon: '🎯', text: `You're ${nextR.min - profile.lp} LP away from ${nextR.name}. At your current pace, you'll reach it soon!` });
+      }
+    }
+    return insights.slice(0, 4);
+  }, [profile]);
 
   return (
     <div className="min-h-screen bg-background">
@@ -149,7 +395,9 @@ export default function AnalyticsScreen() {
             <BarChart3 size={18} className="text-primary" />
             <span className="text-sm font-bold text-foreground">Analytics</span>
           </div>
-          <span className="text-xs text-muted-foreground">Last 30 days</span>
+          <span className="text-xs text-muted-foreground">
+            {loadingProfile ? 'Loading…' : 'Live data'}
+          </span>
         </div>
       </div>
 
@@ -164,10 +412,10 @@ export default function AnalyticsScreen() {
                 <Star size={15} className="text-primary" />
               </div>
               <span className="text-[10px] font-semibold text-success flex items-center gap-0.5">
-                <TrendingUp size={10} /> +227
+                <TrendingUp size={10} /> Live
               </span>
             </div>
-            <p className="font-mono-data text-3xl font-extrabold text-foreground">{totalLP}</p>
+            <p className="font-mono-data text-3xl font-extrabold text-foreground">{mounted ? totalLP : '—'}</p>
             <p className="text-xs text-muted-foreground mt-1">Total LP</p>
           </div>
 
@@ -181,9 +429,9 @@ export default function AnalyticsScreen() {
                 <span className="text-[10px] text-muted-foreground">{lpToNext} LP to {nextRank.name}</span>
               )}
             </div>
-            <p className="text-2xl font-extrabold" style={{ color: rank.color }}>{rank.name}</p>
+            <p className="text-2xl font-extrabold" style={{ color: rank.color }}>{mounted ? rank.name : '—'}</p>
             <div className="mt-2 h-1.5 bg-muted rounded-full overflow-hidden">
-              <div className="h-full rounded-full transition-all duration-700" style={{ width: `${rankProgress}%`, background: rank.color }} />
+              <div className="h-full rounded-full transition-all duration-700" style={{ width: `${mounted ? rankProgress : 0}%`, background: rank.color }} />
             </div>
             <p className="text-xs text-muted-foreground mt-1">Current Rank</p>
           </div>
@@ -195,10 +443,10 @@ export default function AnalyticsScreen() {
                 <Target size={15} className="text-success" />
               </div>
               <span className="text-[10px] font-semibold text-success flex items-center gap-0.5">
-                <TrendingUp size={10} /> +4%
+                <TrendingUp size={10} /> Live
               </span>
             </div>
-            <p className="font-mono-data text-3xl font-extrabold text-success">{overallAccuracy}%</p>
+            <p className="font-mono-data text-3xl font-extrabold text-success">{mounted ? `${overallAccuracy}%` : '—'}</p>
             <p className="text-xs text-muted-foreground mt-1">Overall Accuracy</p>
           </div>
 
@@ -208,11 +456,11 @@ export default function AnalyticsScreen() {
               <div className="w-8 h-8 rounded-lg bg-info/20 flex items-center justify-center">
                 <Zap size={15} className="text-info" />
               </div>
-              <span className="text-[10px] font-semibold text-success flex items-center gap-0.5">
-                <TrendingDown size={10} /> -5s
+              <span className="text-[10px] font-semibold text-muted-foreground flex items-center gap-0.5">
+                avg/Q
               </span>
             </div>
-            <p className="font-mono-data text-3xl font-extrabold text-info">{avgAnswerSpeed}s</p>
+            <p className="font-mono-data text-3xl font-extrabold text-info">{mounted ? `${avgAnswerSpeed}s` : '—'}</p>
             <p className="text-xs text-muted-foreground mt-1">Avg Answer Speed</p>
           </div>
 
@@ -222,9 +470,9 @@ export default function AnalyticsScreen() {
               <div className="w-8 h-8 rounded-lg bg-accent/20 flex items-center justify-center">
                 <Flame size={15} className="text-accent streak-flame" />
               </div>
-              <span className="text-[10px] text-muted-foreground">Best: 18</span>
+              <span className="text-[10px] text-muted-foreground">Best: {longestStreak}</span>
             </div>
-            <p className="font-mono-data text-3xl font-extrabold text-accent">{dailyStreak}</p>
+            <p className="font-mono-data text-3xl font-extrabold text-accent">{mounted ? dailyStreak : '—'}</p>
             <p className="text-xs text-muted-foreground mt-1">Day Streak 🔥</p>
           </div>
         </div>
@@ -238,11 +486,11 @@ export default function AnalyticsScreen() {
                 <TrendingUp size={15} className="text-primary" />
                 <h2 className="text-sm font-semibold text-foreground">LP Trend</h2>
               </div>
-              <span className="text-xs text-muted-foreground">Last 7 days</span>
+              <span className="text-xs text-muted-foreground">Last 7 sessions</span>
             </div>
             {mounted && (
               <ResponsiveContainer width="100%" height={180}>
-                <AreaChart data={LP_TREND_DATA} margin={{ top: 4, right: 4, left: -20, bottom: 0 }}>
+                <AreaChart data={lpTrendData} margin={{ top: 4, right: 4, left: -20, bottom: 0 }}>
                   <defs>
                     <linearGradient id="lpGrad" x1="0" y1="0" x2="0" y2="1">
                       <stop offset="5%" stopColor="#7C3AED" stopOpacity={0.3} />
@@ -271,7 +519,7 @@ export default function AnalyticsScreen() {
             </div>
             {mounted && (
               <ResponsiveContainer width="100%" height={180}>
-                <BarChart data={SPEED_BY_SESSION} margin={{ top: 4, right: 4, left: -20, bottom: 0 }}>
+                <BarChart data={speedData} margin={{ top: 4, right: 4, left: -20, bottom: 0 }}>
                   <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
                   <XAxis dataKey="session" tick={{ fontSize: 11, fill: 'var(--muted-foreground)' }} axisLine={false} tickLine={false} />
                   <YAxis tick={{ fontSize: 11, fill: 'var(--muted-foreground)' }} axisLine={false} tickLine={false} />
@@ -340,12 +588,15 @@ export default function AnalyticsScreen() {
 
         {/* ── Row 4: Session History + Activity Calendar ───────────────────── */}
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-          {/* Session History Table */}
+          {/* Session History Table — Enhanced */}
           <div className="card-elevated p-5 lg:col-span-2">
             <div className="flex items-center justify-between mb-4">
               <div className="flex items-center gap-2">
                 <Activity size={15} className="text-primary" />
                 <h2 className="text-sm font-semibold text-foreground">Session History</h2>
+                {rankedSessions.length > 0 && (
+                  <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-success/20 text-success font-semibold">Live</span>
+                )}
               </div>
               <div className="flex items-center gap-1.5">
                 {(['All', 'Ranked', 'Practice'] as const).map((f) => (
@@ -362,11 +613,34 @@ export default function AnalyticsScreen() {
                 ))}
               </div>
             </div>
+
+            {/* High-fidelity stats bar */}
+            {sessionStats.totalRanked > 0 && (
+              <div className="grid grid-cols-4 gap-2 mb-4 p-3 rounded-xl bg-muted/30">
+                <div className="text-center">
+                  <p className="font-mono-data text-sm font-bold text-success">{sessionStats.wins}W</p>
+                  <p className="text-[10px] text-muted-foreground">Wins</p>
+                </div>
+                <div className="text-center">
+                  <p className="font-mono-data text-sm font-bold text-danger">{sessionStats.losses}L</p>
+                  <p className="text-[10px] text-muted-foreground">Losses</p>
+                </div>
+                <div className="text-center">
+                  <p className="font-mono-data text-sm font-bold text-primary">{sessionStats.winRate}%</p>
+                  <p className="text-[10px] text-muted-foreground">Win Rate</p>
+                </div>
+                <div className="text-center">
+                  <p className="font-mono-data text-sm font-bold text-accent">{sessionStats.bestAccuracy}%</p>
+                  <p className="text-[10px] text-muted-foreground">Best Acc.</p>
+                </div>
+              </div>
+            )}
+
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
                 <thead>
                   <tr className="border-b border-border">
-                    {['Date', 'Mode', 'Q', 'Correct', 'Accuracy', 'Avg Speed', 'LP'].map((h) => (
+                    {['Date', 'Mode', 'Q', 'Correct', 'Accuracy', 'Speed', 'LP Δ'].map((h) => (
                       <th key={`sh-h-${h}`} className="text-left text-[11px] font-semibold text-muted-foreground pb-2 pr-3 last:pr-0">
                         {h}
                       </th>
@@ -403,6 +677,13 @@ export default function AnalyticsScreen() {
                       </td>
                     </tr>
                   ))}
+                  {filteredSessions.length === 0 && (
+                    <tr>
+                      <td colSpan={7} className="py-8 text-center text-xs text-muted-foreground">
+                        No sessions found. Play a ranked match to see your history here.
+                      </td>
+                    </tr>
+                  )}
                 </tbody>
               </table>
             </div>
@@ -433,19 +714,26 @@ export default function AnalyticsScreen() {
             <div className="mt-3 flex flex-col gap-2">
               <div className="flex items-center justify-between text-xs">
                 <span className="text-muted-foreground">Current streak</span>
-                <span className="font-mono-data font-bold text-accent">{dailyStreak} days 🔥</span>
+                <span className="font-mono-data font-bold text-accent">{mounted ? dailyStreak : '—'} days 🔥</span>
               </div>
               <div className="flex items-center justify-between text-xs">
                 <span className="text-muted-foreground">Total sessions</span>
-                <span className="font-mono-data font-bold text-foreground">47</span>
+                <span className="font-mono-data font-bold text-foreground">{mounted ? (profile?.total_sessions ?? 47) : '—'}</span>
               </div>
               <div className="flex items-center justify-between text-xs">
-                <span className="text-muted-foreground">Active days</span>
-                <span className="font-mono-data font-bold text-foreground">28 / 35</span>
+                <span className="text-muted-foreground">Ranked sessions</span>
+                <span className="font-mono-data font-bold text-foreground">{mounted ? (profile?.total_ranked_sessions ?? 0) : '—'}</span>
+              </div>
+              <div className="flex items-center justify-between text-xs">
+                <span className="text-muted-foreground">Best streak</span>
+                <span className="font-mono-data font-bold text-warning">{mounted ? longestStreak : '—'} days</span>
               </div>
             </div>
           </div>
         </div>
+
+        {/* ── Row 5: Suggested Next Steps ─────────────────────────────────── */}
+        <SuggestedNextSteps profile={profile} sessions={rankedSessions} />
 
       </div>
     </div>
