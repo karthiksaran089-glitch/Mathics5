@@ -357,14 +357,6 @@ export default function ProfilePage() {
       modal: 'edit' as const,
     },
     {
-      id: 'opt-settings',
-      icon: Settings,
-      label: 'Profile Settings',
-      description: 'Manage notifications and preferences',
-      color: 'text-info',
-      modal: 'settings' as const,
-    },
-    {
       id: 'opt-account',
       icon: Mail,
       label: 'Account Details',

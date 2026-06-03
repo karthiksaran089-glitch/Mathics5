@@ -1,7 +1,7 @@
 'use client';
 import React, { useState } from 'react';
 import { BookOpen, Zap, Target, Layers, CheckCircle2, Play, Sparkles } from 'lucide-react';
-import type { PracticeConfig } from './PracticeModeClient';
+import type { PracticeConfig } from './PracticeMode';
 import Icon from '@/components/ui/AppIcon';
 
 
